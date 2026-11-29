@@ -617,14 +617,16 @@ def _motivos_base(eng, r):
 
 
 def test_base_local_gamet_real_180900(eng):
-    """`LCA BKN 002-004/010HFT AGL` (GAMET real 180900/181500): a base é local."""
+    """`LCA BKN 002-004/010HFT AGL` (GAMET real 180900/181500): a base é local.
+    Desde a 7.2 (pedido do Duarte a 29-nov-2026) mostra o intervalo escrito,
+    200–400 ft; a decisão continua a vir da mais baixa (200 ft → NO-GO)."""
     r = eng.analisar_gamet(G180900, "manual")
     mb = _motivos_base(eng, r)
-    assert mb and all(v == "200 ft AGL (local)" for _, v, _ in mb)
-    assert all(t == "Base das nuvens 200 ft AGL (local) — abaixo de 500 ft → NO-GO"
+    assert mb and all(v == "200–400 ft AGL (local)" for _, v, _ in mb)
+    assert all(t == "Base das nuvens 200–400 ft AGL (local) — abaixo de 500 ft → NO-GO"
                for _, _, t in mb)
     assert eng.porque_veredicto(r["regioes"], r["blocos"]).startswith(
-        "Base das nuvens 200 ft AGL (local) — abaixo de 500 ft")
+        "Base das nuvens 200–400 ft AGL (local) — abaixo de 500 ft")
 
 
 def test_base_amsl_diz_a_origem(eng):
