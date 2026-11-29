@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.2"
+APP_VERSION = "7.2.1"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -7247,24 +7247,32 @@ if st.session_state.get("_active_gamet_text"):
 - 🟢 GO – Condições VFR aceitáveis
 - 🔵 GO COND. – GO abaixo de um tecto: TURB/ICE/MTW severos (GAMET ou SIGMET) só a partir do FL100; voar 1000 ft abaixo do limite inferior (ex.: ABV FL120 → GO abaixo do FL110)
 - 🟠 MARGINAL – Próximo dos mínimos (precaução)
-- 🔴 NO-GO – Abaixo dos mínimos ou TS de risco alto
+- 🔴 NO-GO – Abaixo dos mínimos ou fenómeno perigoso (trovoada, CB, gelo/turbulência severos, SIGMET…)
+
+A decisão é o **pior caso de todo o período** do GAMET. As janelas horárias (ex.: 09/11) não a mudam; só a linha "Resto do período" (ver abaixo).
 
 **Campos:**
 - 👁️ VIS – Visibilidade horizontal em metros. LCA = condição localizada (não cobre toda a área)
-- ☁️ BASE – Base das nuvens significativas (SIG CLD) em ft AGL (acima do solo). Bases em AMSL são convertidas contra a elevação máxima da zona
+- 🌧️ Precipitação – Chuva (RA), chuvisco (DZ), aguaceiros (SH), granizo pequeno (GS) escritos na visibilidade. Só informativo
+- ☁️ BASE – Base das nuvens significativas (SIG CLD: BKN/OVC baixas e CB/TCU) em ft AGL (acima do solo). Bases em AMSL são comparadas com o relevo mais alto (MEF) de cada quadrícula. Uma base sem AGL nem AMSL no GAMET é lida como AGL
 - ⛈️ TS – Trovoadas: ISOL / OCNL / FRQ / EMBD
+- ☁️ CB – Cumulonimbos em SIG CLD (com ou sem trovoada no SIGWX). TCU sozinho não conta
 - 🌪 TURB – Turbulência: MOD (moderada) / SEV (severa)
 - ❄️ ICE – Gelo em voo: MOD (moderado) / SEV (severo)
 
-**Regras de decisão:**
+**Regras de decisão** (limiares do AIP português; coincidem com o GAFOR alemão na visibilidade e na base):
 - VIS < 1500 m → NO-GO (MARGINAL se LCA) · VIS < 5000 m → MARGINAL
-- BASE < 500 ft AGL → NO-GO · BASE < 1000 ft AGL → MARGINAL
+- BASE < 500 ft AGL → NO-GO · BASE < 1000 ft AGL → MARGINAL (conta sempre a base mais baixa)
 - TS ISOL → MARGINAL · TS OCNL / GEN / ISOL/EMBD / EMBD / FRQ → NO-GO
+- CB ISOL → MARGINAL · CB EMBD / OCNL / FRQ / sem qualificador → NO-GO
 - TURB ou ICE SEV/HVY → NO-GO; com limite inferior escrito a partir do FL100 (ABV FL100, FL120/FL150) → GO COND. abaixo de 1000 ft desse limite (MOD é só informativo)
 - MTW (onda de montanha) SEV → NO-GO · MOD → MARGINAL
-- SFC WSPD ≥ 30 kt → NO-GO
+- SFC WSPD / SFC WIND ≥ 30 kt → NO-GO
 - SIGWX: SQL, FZRA, FZDZ, DS, SS, GR, FC → NO-GO
-- MT OBSC, VA, SIGMET em vigor → NO-GO
+- MT OBSC, VA → NO-GO
+- SIGMET em vigor → NO-GO na sua área + 10 NM; só de TURB/ICE/MTW severos com o limite inferior entre o FL100 e o FL195 → GO COND.; todo acima do FL195 → só informativo
+- AIRMET em vigor → as mesmas regras do GAMET, na área do AIRMET (TURB/ICE SEV num AIRMET → NO-GO, sem GO COND.)
+- Precipitação (RA, DZ, SHRA, GS…) → não decide: o que conta é a visibilidade da mesma linha
 
 ---
 
@@ -7274,24 +7282,38 @@ if st.session_state.get("_active_gamet_text"):
 - 🟢 GO – As condições estão dentro dos mínimos. Voo VFR possível com atenção normal.
 - 🔵 GO COND. – Podes voar, mas só abaixo do tecto indicado (ex.: "GO abaixo do FL110"): há turbulência, gelo ou onda de montanha severos acima dele. Planeia a altitude de cruzeiro com margem.
 - 🟠 MARGINAL – As condições estão no limite. Voa apenas se tiveres experiência e alternativas claras. Monitoriza a meteorologia em voo.
-- 🔴 NO-GO – Não descolares em VFR. As condições estão abaixo dos mínimos legais ou há trovoadas significativas.
+- 🔴 NO-GO – Não descolares em VFR. As condições estão abaixo dos mínimos legais ou há fenómenos perigosos.
+
+**Resto do período:**
+- Quando uma janela horária do GAMET já terminou há mais de 1 h, a app mostra também "Resto do período (12–15Z): …" com a decisão de agora até ao fim da validade, se for melhor do que a do período inteiro. É só informativa: a cor da zona continua a ser o pior caso.
 
 **Visibilidade (VIS):**
 - Abaixo de 5000m estás abaixo do mínimo VMC do SERA no espaço G (abaixo de 3000 ft AMSL / 1000 ft acima do terreno). A redução a 1500 m só existe se a autoridade a autorizar, e o AIP português não a publica.
 - Abaixo de 1500m nem com essa redução o voo VFR seria possível.
 - LCA significa que a má visibilidade é localizada — pode ser nevoeiro numa zona específica, não em toda a rota.
+- "MT ABV 035HFT AMSL 0200M SN" — o valor depois do MT ABV só conta junto ao relevo acima dessa altitude (serras), não necessariamente na pista. A app avisa quando o faz.
+
+**Precipitação:**
+- Chuva, chuvisco ou granizo pequeno aparecem no quadro e na zona, a cinzento: não impedem o voo por si só, mas reduzem a visibilidade e o conforto.
+- Com chuva forte ou aguaceiros (+RA, SHRA) a app junta a nota "pistas de terra podem estar encharcadas — confirmar o estado da pista". Atenção às pistas de ultraleves em terra batida.
+- O que entra na decisão é a visibilidade escrita na mesma linha, e o CB ou a trovoada nos seus campos.
 
 **Base das nuvens (BASE):**
 - Indica a que altura acima do solo começam as nuvens significativas previstas no GAMET (nebulosidade fragmentada ou encoberta, ou nuvens convectivas).
+- O intervalo (ex.: "200–800 ft AGL", de BKN 002-008) diz entre que alturas está a base. A decisão usa sempre a mais baixa.
+- "(local)" = LCA no GAMET · "(… ft AMSL no GAMET, junto ao relevo)" = base dada em altitude, convertida contra o relevo · "(sem referência no GAMET, lida como AGL)" = o GAMET não dizia AGL nem AMSL.
+- Uma base de 1000 ft AGL ou mais aparece a cinzento: não decide, é só informação.
 - Abaixo de 1000ft AGL tens muito pouco espaço para voar por baixo das nuvens.
 - Abaixo de 500ft AGL não consegues cumprir a altura mínima de 500 ft do AIP e ficar livre de nuvens ao mesmo tempo.
+- Nuvens baixas da Secção II (CLD) não entram na decisão; se ficarem abaixo de 1000 ft AGL (ou a menos de 500 ft do relevo) a app dá uma nota informativa.
 
-**Trovoadas (TS):**
+**Trovoadas (TS) e cumulonimbos (CB):**
 - ISOL (isoladas) – Menos de 25% da área afetada. Visíveis e evitáveis, mas requerem desvio.
 - OCNL (ocasionais) – Entre 25% e 50% da área. Difíceis de evitar completamente.
 - FRQ (frequentes) – Mais de 50% da área. Praticamente impossível voar sem atravessar áreas perigosas.
 - EMBD (embutidas) – Trovoadas escondidas dentro de nuvens. Não as consegues ver. Extremamente perigosas — evitar sempre.
 - ISOL/EMBD – Isoladas mas embutidas em nuvens. Invisíveis ao piloto — tratar como OCNL.
+- Um CB colado a outra nuvem no SIG CLD, sem área própria, conta em toda a FIR: o GAMET não diz onde está.
 
 **Turbulência (TURB):**
 - MOD (moderada) – Dificulta o controlo da aeronave. Objetos soltos podem mover-se na cabine. Reduz o conforto e aumenta a fadiga.
@@ -7309,16 +7331,34 @@ if st.session_state.get("_active_gamet_text"):
 **Outros fenómenos:**
 - ⛰️ MT OBSC – Montanhas obscurecidas por nuvens ou neblina. NO-GO imediato para VFR — terreno elevado invisível.
 - 🌋 VA – Cinzas vulcânicas. NO-GO imediato — perigo para motores e visibilidade.
-- 💨 SFC WSPD – Vento médio generalizado à superfície (o GAMET só o indica a partir de 30 kt). NO-GO: fora dos limites de qualquer ultraleve.
+- 💨 SFC WSPD / SFC WIND – Vento médio generalizado à superfície (o GAMET só o indica a partir de 30 kt). NO-GO: fora dos limites de qualquer ultraleve.
 - 🌊 MTW – Onda de montanha. SEV → NO-GO. MOD → MARGINAL: as descendentes junto ao relevo podem exceder a razão de subida de uma aeronave com pouca potência.
 - SQL – Linha de borrasca · FZRA / FZDZ – Chuva / chuvisco que gela · DS / SS – Tempestade de poeira / areia · GR – Granizo · FC – Nuvem funil. Todos NO-GO.
 - 🚨 SIGMET – Aviso de fenómeno perigoso. A app usa o campo "SIGMET APPLICABLE" do GAMET **e** os SIGMETs em vigor na página do IPMA (que podem ter saído depois do GAMET). Um SIGMET com área legível põe NO-GO nessa área + 10 NM (estendida na direcção do movimento, se o SIGMET se desloca); sem área legível, ou só com o identificador no GAMET, NO-GO em toda a área. Um SIGMET referido pelo GAMET que já expirou ou foi cancelado deixa de contar (com aviso) — lê sempre o SIGMET completo.
+- 🚨 Níveis do SIGMET – O VFR não se faz acima do FL195 (SERA). Um SIGMET só de turbulência, gelo ou onda de montanha severos com o limite inferior acima do FL195 é só informativo; entre o FL100 e o FL195 dá GO COND. (GO 1000 ft abaixo do limite). Na dúvida (níveis por ler, outro fenómeno), conta como NO-GO.
 - AIRMET – Desde a 4.0 entra na decisão com as mesmas regras do GAMET (VIS, base, TS/CB, MTW, MT OBSC, SFC WSPD; TURB/ICE MOD são informativos), só na área do AIRMET (sem margem). Os motivos dizem "AIRMET n — …". Um AIRMET que a app não consegue ler dá MARGINAL na sua área, com aviso.
+
+**Quadro e mapa:**
+- As zonas estão numeradas de norte para sul. Toca numa zona do mapa ou no botão ZONA para ver o porquê.
+- Quadro: vermelho dá NO-GO · amarelo dá MARGINAL · azul dá GO COND. · cinzento é só informativo · um asterisco a seguir ao valor = só em parte da zona.
+- "Parte da zona: …" = o motivo vale só numa parte da zona (zonas pequenas juntas à vizinha).
+
+**Avisos ("A ter em conta"):**
+- verificar – A app não leu tudo (campo não interpretado, campo desconhecido, área não reconhecida…). Lê o texto do GAMET nesse ponto.
+- conta para a decisão – O aviso explica algo que muda onde ou como um valor conta (ex.: valor só junto ao relevo).
+- informativo – Só para saberes; não muda a decisão.
+- Área não reconhecida – A app não conseguiu ler a área de uma linha e aplicou o fenómeno a toda a FIR (leitura conservadora).
+- Área alargada – Uma área como "S BTN N3720 - N3800" foi lida para o lado maior (S OF N3800).
+
+**Abreviaturas:**
+- LCA – Local · MAR – Sobre o mar · LAN – Sobre terra · COT – Na costa
 - BLW – Abaixo de (ex: VIS BLW 1500M → visibilidade inferior a 1500m).
 - ABV – Acima de (ex: VIS ABV 5000M → visibilidade superior a 5000m).
 - HVY – Intensidade elevada (equivale a SEV para decisão VFR).
+- OBS / FCST – Observado / previsto.
 - INTSF – Fenómeno em intensificação (tendência de agravamento).
 - WKN – Fenómeno em enfraquecimento (tendência de melhoria).
+- NC – Sem alteração de intensidade.
 - STNR – Fenómeno estacionário.
 - MOV – Fenómeno em movimento (ex: MOV NE 15KT).
 """)
