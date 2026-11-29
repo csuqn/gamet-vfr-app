@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.1"
+APP_VERSION = "7.2"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -96,6 +96,7 @@ h3 { font-size: 0.8rem !important; letter-spacing: 0.1em; text-transform: upperc
   font-size:14px; line-height:1.4; color:#E6EDF3; }
 .gv-mot li { display:flex; gap:8px; align-items:baseline; }
 .gv-mot .gv-alc { color:#B7C4D0; font-size:13px; }
+.gv-mot .gv-precip { color:#B7C4D0; }
 .gv-pt { flex-shrink:0; width:8px; height:8px; border-radius:2px; display:inline-block; }
 .gv-pts { margin-top:10px; font-size:13px; color:#C9D3DC; }
 .gv-pts summary { cursor:pointer; color:#9CD2FF; min-height:32px; display:flex; align-items:center; }
@@ -1086,6 +1087,33 @@ class MetBlock:
     # quadrículas de relevo com MEF ≥ este valor (ft). 0 = não. Para a nota de
     # alcance e o aviso; fora do repr e da igualdade.
     relevo: int = field(default=0, repr=False, compare=False)
+    # (7.2, pedido do Duarte a 29-nov-2026) Precipitação escrita na linha de
+    # SFC VIS que gerou o bloco ("RA", "+RA", "SHRA", "DZ", "GS"…), separada
+    # por "/". Só para o briefing a mostrar; não entra na decisão. Fora do repr
+    # e da igualdade.
+    precip: str = field(default="", repr=False, compare=False)
+    # (7.2, pedido do Duarte a 29-nov-2026) Fim do intervalo de bases escrito
+    # ("BKN 002-008/010HFT" → 800 ft; sem intervalo = a própria base), na
+    # mesma referência do valor. Só para o briefing mostrar "200–800 ft"; a
+    # decisão continua a usar a base mais baixa. Fora do repr e da igualdade.
+    base_max: int = field(default=0, repr=False, compare=False)
+
+# (7.2, pedido do Duarte a 29-nov-2026) Precipitação em SFC VIS ("LCA 3000M
+# RA", "BR/RA/DZ", "+SHRA"). Só informativa: o que decide continua a ser o
+# valor da visibilidade (e FZRA/FZDZ/TS nos seus campos).
+_PRECIP_TOKEN_RE = re.compile(r"^([+-]?)(SH|FZ|TS)?((?:RA|DZ|SN|GS|GR|PL|SG)+)$")
+
+
+def precip_da_linha(texto):
+    """Códigos de precipitação de uma linha de SFC VIS, pela ordem do texto,
+    sem repetidos, separados por "/" ("" se não houver)."""
+    out = []
+    for tok in re.split(r"[\s/,]+", texto or ""):
+        tok = tok.strip(".=;:()")
+        if tok and _PRECIP_TOKEN_RE.match(tok) and tok not in out:
+            out.append(tok)
+    return "/".join(out)
+
 
 # -------------------------------------------------
 # NORMALIZE
@@ -2860,6 +2888,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
         if state == "VIS":
             vis_content = _FL_PATTERN.sub("", content)
             vis_content = _HPA_PATTERN.sub("", vis_content)
+            _n_vis0 = len(blocks)
 
             # Recolher TODOS os valores presentes na linha. Antes usava-se
             # if/elif entre BLW/ABV e os restantes padrões, o que fazia com
@@ -2928,6 +2957,13 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
                 val = min(int(g) for g in m.groups() if g)
                 if 100 <= val <= 9999:
                     blocks.append(MetBlock("VIS", poly, val, qualifier, surface=surface, window=window, janela_ambigua=ambigua))
+
+            # (7.2) Precipitação da linha, só para o briefing (não decide).
+            _prec = precip_da_linha(vis_content)
+            if _prec:
+                for _b in blocks[_n_vis0:]:
+                    if _b.phenomenon == "VIS":
+                        _b.precip = _prec
 
         elif state == "CLD":
             # Uma única expressão para todas as formas de base de nuvem:
@@ -3015,6 +3051,12 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
                 fen = "BASE_AMSL" if ref == "AMSL" else "BASE_AGL"
                 _blk = _bloco_cld(fen, base_ft, m.start())
                 _blk.sem_ref = ref is None
+                # (7.2) Fim do intervalo de bases, só para o briefing
+                if base_txt != "SFC" and m.group("fim"):
+                    _fim = max(int(base_txt), int(m.group("fim")))
+                    _blk.base_max = _fim * 100 if unidade in ("HFT", "HTF") else _fim
+                else:
+                    _blk.base_max = base_ft
                 blocks.append(_blk)
 
             # Cumulonimbos na linha de nuvens (2.0). Até à 1.6 "TCU/CB" em
@@ -4805,7 +4847,8 @@ def ler_airmet(texto, ref=None):
     if not fora:
         for b in lidos:
             blocos.append(MetBlock(b.phenomenon, geom, b.value, b.qualifier, b.layer,
-                                   surface=superficie, origem=origem))
+                                   surface=superficie, origem=origem, precip=b.precip,
+                                   base_max=b.base_max))
         if not lido:
             blocos.append(MetBlock("AIRMET", geom, sid, surface=superficie, origem=origem))
 
@@ -5396,6 +5439,16 @@ def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None):
         for c in motivos:
             for k, parte in enumerate(textwrap.wrap(motivo_legivel(c), 105) or [""]):
                 linha(("• " if k == 0 else "  ") + parte, x=0.07, fontsize=8)
+        bi = base_informativa(reg, blocos)
+        if bi:
+            for k, parte in enumerate(textwrap.wrap(
+                    motivo_legivel(bi, com_nivel=False) + " — informativo, não entra na decisão",
+                    105)):
+                linha(("• " if k == 0 else "  ") + parte, x=0.07, fontsize=8, color="#555")
+        ip = info_precip(reg, blocos)
+        if ip:
+            for k, parte in enumerate(textwrap.wrap(precip_legivel(ip), 105)):
+                linha(("• " if k == 0 else "  ") + parte, x=0.07, fontsize=8, color="#555")
         for nota in annotate_window_notes(reg.get("notas"), inicio):
             for k, parte in enumerate(textwrap.wrap("Alcance: " + _alcance_legivel(nota), 105)):
                 linha(("  " if k else "  ") + parte, x=0.07, fontsize=7.5,
@@ -6143,6 +6196,7 @@ _QUADRO_LINHAS = (
     ("AIRMET", "AIRMET por ler"),
     ("BASE", "Base das nuvens"),
     ("VIS", "Visibilidade"),
+    ("PRECIP", "Precipitação"),
     ("TS", "Trovoada"),
     ("CB", "CB"),
     ("TURB", "Turbulência"),
@@ -6265,6 +6319,7 @@ def info_base(region, blocos):
         return {}
     poly = region["polygon"]
     lca, achou, amsl, agl_expl, agl_sem = True, False, [], False, False
+    ates, amsl_ate = [], []   # (7.2) fim do intervalo das bases que dão a base
     for b in blocos:
         if b.phenomenon not in ("BASE_AGL", "BASE_AMSL"):
             continue
@@ -6278,18 +6333,26 @@ def info_base(region, blocos):
                 agl_sem = True
             else:
                 agl_expl = True
+            ates.append(getattr(b, "base_max", 0) or b.value)
         else:
-            vals = {max(0, round(b.value - _TERRAIN_MAX_FT[k]))
-                    for k in _tiles_touching(inter) if k in _TERRAIN_MAX_FT}
-            if base not in vals:
+            ks = [k for k in _tiles_touching(inter) if k in _TERRAIN_MAX_FT
+                  and max(0, round(b.value - _TERRAIN_MAX_FT[k])) == base]
+            if not ks:
                 continue
             amsl.append(b.value)
+            amsl_ate.append(getattr(b, "base_max", 0) or b.value)
+            ates.extend(max(0, round((getattr(b, "base_max", 0) or b.value)
+                                     - _TERRAIN_MAX_FT[k])) for k in ks)
         achou = True
         lca = lca and b.qualifier == "LCA"
     if not achou:
         return {}
+    ate = max(ates) if ates else None
     return {"lca": lca, "amsl": (min(amsl) if amsl and not agl_expl and not agl_sem else None),
-            "sem_ref": agl_sem and not agl_expl}
+            "amsl_ate": (max(amsl_ate) if amsl and not agl_expl and not agl_sem
+                         and max(amsl_ate) > min(amsl) else None),
+            "sem_ref": agl_sem and not agl_expl, "base": base,
+            "ate": (ate if ate is not None and ate > base else None)}
 
 
 def _com_info_base(c, info):
@@ -6298,12 +6361,19 @@ def _com_info_base(c, info):
     if c["linha"] != "BASE" or not info:
         return c
     c = dict(c)
+    # (7.2, pedido do Duarte a 29-nov-2026) Intervalo das bases escrito no
+    # GAMET ("200–800 ft AGL"); a decisão usa a base mais baixa.
+    if info.get("ate") is not None and info.get("base") is not None:
+        c["valor"] = re.sub(rf"^{info['base']} ft\b", f"{info['base']}–{info['ate']} ft",
+                            c["valor"])
     curto, longo = [], []
     if info.get("lca"):
         curto.append("local"); longo.append("local")
     if info.get("amsl") is not None:
         curto.append("de AMSL")
-        longo.append(f"{info['amsl']} ft AMSL no GAMET, junto ao relevo")
+        am = (f"{info['amsl']}–{info['amsl_ate']}" if info.get("amsl_ate")
+              else f"{info['amsl']}")
+        longo.append(f"{am} ft AMSL no GAMET, junto ao relevo")
     if info.get("sem_ref"):
         curto.append("sem ref.")
         longo.append("sem referência no GAMET, lida como AGL")
@@ -6466,6 +6536,106 @@ def _celula_mais_grave(a, b):
     return a if not a["parcial"] else b       # pleno antes de parcial
 
 
+_PRECIP_PT = {"RA": "chuva", "DZ": "chuvisco", "SN": "neve", "GS": "granizo pequeno",
+              "GR": "granizo", "PL": "grãos de gelo", "SG": "neve granulada"}
+_PRECIP_NOTA_PISTA = ("pistas de terra podem estar encharcadas — confirmar o estado "
+                      "da pista")
+
+
+def _precip_pt(tok):
+    """(7.2) "+SHRA" → "aguaceiros de chuva (fortes)"; "DZ" → "chuvisco"."""
+    m = _PRECIP_TOKEN_RE.match(tok)
+    if not m:
+        return tok
+    inten, desc, cods = m.groups()
+    nomes = " e ".join(_PRECIP_PT[cods[i:i + 2]] for i in range(0, len(cods), 2))
+    if desc == "SH":
+        txt = f"aguaceiros de {nomes}"
+    elif desc == "FZ":
+        txt = f"{nomes} que gela"
+    elif desc == "TS":
+        txt = f"trovoada com {nomes}"
+    else:
+        txt = nomes
+    if inten == "+":
+        txt += " (forte)"
+    elif inten == "-":
+        txt += " (intensidade fraca)"
+    return txt
+
+
+def _precip_pede_nota(tok):
+    """(7.2, decisão do Duarte a 29-nov-2026) Chuva forte ou aguaceiros de
+    chuva: as pistas de terra podem estar encharcadas."""
+    m = _PRECIP_TOKEN_RE.match(tok)
+    return bool(m) and "RA" in [m.group(3)[i:i + 2] for i in range(0, len(m.group(3)), 2)] \
+        and (m.group(1) == "+" or m.group(2) == "SH")
+
+
+def info_precip(region, blocos):
+    """(7.2) Precipitação escrita no SFC VIS dos blocos que tocam a região:
+    {"codigos": [...], "texto", "lca", "parcial", "nota_pista"} ou {}. Só
+    informativa — não muda decisões. "parcial" se as áreas desses blocos
+    cobrem menos de 95% da região; um toque de menos de 2% não conta."""
+    if not blocos:
+        return {}
+    poly = region["polygon"]
+    if poly.is_empty or poly.area <= 0:
+        return {}
+    cods, geoms, lca = [], [], True
+    for b in blocos:
+        if b.phenomenon != "VIS" or not getattr(b, "precip", ""):
+            continue
+        inter = b.polygon.intersection(poly)
+        if inter.is_empty or inter.area < 0.02 * poly.area:
+            continue
+        geoms.append(inter)
+        lca = lca and b.qualifier == "LCA"
+        for t in b.precip.split("/"):
+            if t and t not in cods:
+                cods.append(t)
+    if not cods:
+        return {}
+    cob = unary_union(geoms).area / poly.area
+    textos = list(dict.fromkeys(_precip_pt(t) for t in cods))
+    return {"codigos": cods, "texto": ", ".join(textos), "lca": lca,
+            "parcial": cob < 0.95, "nota_pista": any(_precip_pede_nota(t) for t in cods)}
+
+
+def precip_legivel(ip, curto=False):
+    """(7.2) Texto da precipitação de `info_precip` para o quadro (curto) ou
+    para o painel e o PDF."""
+    if not ip:
+        return ""
+    txt = ip["texto"] + (" (local)" if ip["lca"] else "")
+    if curto:
+        return txt
+    txt = f"Precipitação: {txt}"
+    if ip["parcial"]:
+        txt += ", só em parte da zona"
+    txt += " — informativo, não entra na decisão"
+    if ip["nota_pista"]:
+        txt += f"; {_PRECIP_NOTA_PISTA}"
+    return txt + "."
+
+
+def base_informativa(region, blocos):
+    """(7.2, pedido do Duarte a 29-nov-2026) A base de nuvem da região quando
+    não é motivo (≥ 1000 ft AGL: não decide), como célula INFO com o
+    intervalo escrito ("1000–1500 ft AGL"), ou None."""
+    if region.get("base") is None:
+        return None
+    if any(classificar_motivo(m)["linha"] == "BASE" for m in region.get("reasons") or ()):
+        return None
+    ib = info_base(region, blocos)
+    if not ib:
+        return None
+    txt = f"{ib['base']}–{ib['ate']} ft AGL" if ib.get("ate") else f"{ib['base']} ft AGL"
+    c = {"linha": "BASE", "nivel": "INFO", "valor": txt, "limite": "", "parcial": False,
+         "origem": "", "texto": ""}
+    return _com_info_base(c, dict(ib, ate=None))   # o intervalo já está no valor
+
+
 def quadro_zonas(regions, ordem=None, wind=None, blocos=None):
     """(5.1) Quadro por fenómeno. Devolve (linhas, colunas): `colunas` é a
     lista de índices de região pela ordem das zonas; `linhas` é uma lista de
@@ -6494,6 +6664,15 @@ def quadro_zonas(regions, ordem=None, wind=None, blocos=None):
                               "valor": "/".join(sorted(set(vals))) + (f" {'/'.join(cam)}" if cam else ""),
                               "limite": "", "parcial": bool(reg.get(f"{campo}_parcial")),
                               "origem": "", "texto": ""}
+        if "BASE" not in cel:
+            bi = base_informativa(reg, blocos)
+            if bi:
+                cel["BASE"] = bi
+        ip = info_precip(reg, blocos)
+        if ip:
+            cel["PRECIP"] = {"linha": "PRECIP", "nivel": "INFO",
+                             "valor": precip_legivel(ip, curto=True), "limite": "",
+                             "parcial": ip["parcial"], "origem": "", "texto": ""}
         if wind:
             poly = reg["polygon"]
             kts = [s["levels"]["1000FT AGL"]["spd"] for s in wind
@@ -6642,6 +6821,15 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None):
         f'{_e(motivo_legivel(c))}</li>' for c in motivos)
     if not motivos:
         itens = '<li>Sem fenómenos significativos.</li>'
+    bi = base_informativa(region, blocos)
+    if bi:
+        itens += (f'<li class="gv-precip"><span class="gv-pt" style="background:'
+                  f'{_QUADRO_COR["INFO"][0]}"></span>{_e(motivo_legivel(bi, com_nivel=False))}'
+                  ' — informativo, não entra na decisão</li>')
+    ip = info_precip(region, blocos)
+    if ip:
+        itens += (f'<li class="gv-precip"><span class="gv-pt" style="background:'
+                  f'{_QUADRO_COR["INFO"][0]}"></span>{_e(precip_legivel(ip))}</li>')
     alc = "".join(f'<li class="gv-alc">Alcance: {_e(_alcance_legivel(x))}</li>' for x in notas)
     pontos = _pontos_da_regiao(regions, region)
     lista = (f'<details class="gv-pts"><summary>{len(pontos)} aeródromos e pistas</summary>'

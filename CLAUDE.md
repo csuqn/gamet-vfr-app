@@ -903,6 +903,40 @@ palavra antes de `:` (com `SFC`/`SIG`/`MT` antes, se houver). **Só cobre
 de uma letra ou com algarismos (`WIND/T:`, `VIS2:`) também não avisam. Testes em
 `test_v61.py`.
 
+**Precipitação no briefing (7.2, pedido do Duarte a 29-nov-2026; só
+apresentação).** O GAMET escreve a precipitação no SFC VIS (`LCA 0800-5000M
+DZ/RA/BR/FG`); até à 7.1 só o número contava e o texto ficava de fora (94 dos
+181 GAMETs do arquivo têm `RA`, `DZ` ou `GS` na Secção I). `precip_da_linha`
+guarda os códigos de cada linha de SFC VIS em `MetBlock.precip` (fora do repr e
+da igualdade; também nos blocos do AIRMET sintético) e `info_precip(região,
+blocos)` junta os dos blocos de VIS que tocam a região (≥ 2% dela; "parcial"
+abaixo de 95%; "(local)" se todos LCA). Aparece no quadro (linha
+"Precipitação", logo a seguir à visibilidade, a cinzento), no painel da zona e
+no PDF: "Precipitação: chuva, chuvisco (local) — informativo, não entra na
+decisão". Decisões do Duarte: **chuva forte ou aguaceiros de chuva** (`+RA`,
+`SHRA`, `+SHRA`) juntam "pistas de terra podem estar encharcadas — confirmar o
+estado da pista" (muitas pistas de UL são de terra batida); `RA`/`DZ` só como
+informação; `GS` também aparece. **Não entra na decisão**: o que decide
+continua a ser o valor da visibilidade, e `FZRA`/`FZDZ`/`TSRA` nos seus campos
+(`comparar_versoes.py` 7.1 → 7.2 no arquivo a 29-nov-2026, 181 GAMETs, com e
+sem `--indice`: 0/0). A NiceGUI fica como estava. Testes em `test_v72.py`
+(arquivo: decisões e motivos iguais sem a precipitação, e toda a precipitação
+escrita na Secção I chega a um bloco).
+**Intervalo da base** (também 7.2, pedido do Duarte a 29-nov-2026): o quadro,
+o painel e o PDF mostram o intervalo de bases escrito — "200–800 ft AGL" para
+`BKN 002-008/010HFT AGL` — e **a decisão continua a usar a base mais baixa**
+(`min()`, como sempre). `MetBlock.base_max` (fora do repr e da igualdade) guarda
+o fim do intervalo (sem intervalo, a própria base; `SFC` → 0; colado ou com
+espaços); `info_base` devolve `base`/`ate` (o maior fim dos blocos que dão a base
+da região; nas AMSL convertido pelo MEF das mesmas quadrículas) e `amsl_ate`
+("5000–7000 ft AMSL no GAMET, junto ao relevo"). Uma base que **não decide**
+(≥ 1000 ft AGL, sem motivo BASE) aparece a cinzento no quadro e no painel/PDF
+("Base das nuvens 1000–1500 ft AGL — informativo, não entra na decisão",
+`base_informativa`). Só a camada mais baixa: as outras ficam no texto e na
+Secção II (opinião dada ao Duarte, que a deixou ao critério de Claude: no
+telemóvel o quadro ficava carregado). `test_v51.test_base_local_gamet_real_180900`
+passa a esperar "200–400 ft AGL (local)" (o GAMET diz `002-004`).
+
 **Resto do período (4.2, pedido do Duarte a 28-out-2026).** A janela `HH/HH`
 continua a **não** mudar a decisão principal: veredicto, cores e regiões são o
 pior caso de todo o período (iguais à 4.1). `resto_do_periodo()` calcula uma
@@ -956,7 +990,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2835 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2806 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+2888 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 53 do `test_v72.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2859 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1314,6 +1348,14 @@ python3 -m pytest
   em dúvida igual à 7.0); arquivo contra o motor da **7.0**
   (`tests/referencia/app_7_0.py`, cópia fixa do `app.py` do main 810bd55; não
   editar): conjunto fixo dos 4, manual com grelha e `arquivo_hist`
+- `tests/test_v72.py` — precipitação no briefing (7.2): `precip_da_linha`,
+  texto em português e nota da pista (só `+RA`/`SHRA`), blocos de VIS, campo
+  fora da igualdade, GAMET real 180900 (chuvisco e chuva LCA em todas as zonas,
+  linha do quadro a seguir à visibilidade), só na área da linha, parcial,
+  painel, PDF, AIRMET, Streamlit; decisões iguais sem a precipitação (casos e
+  todo o arquivo) e nada perdido no arquivo; intervalo da base (fim lido em
+  7 formas, fora da igualdade, quadro/painel/PDF, decisão pela mais baixa, base
+  ≥ 1000 ft a cinzento, AMSL; no arquivo o fim nunca abaixo da base)
 - `tests/test_v35_contra_34.py` — 400 subentradas geradas (qualificadores
   antes/depois do cardinal, AND/espaço, MAR/LAN/COT, janela, diagonais):
   nos 52 aeródromos e numa grelha de 0,2°, a decisão nunca é mais permissiva
