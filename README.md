@@ -147,12 +147,13 @@ pontos, com coordenadas oficiais do eVFR) e vês logo, numa linha, a decisão
 nesse local e a zona onde fica. A app lembra-se do último que escolheste e
 abre o briefing nessa zona.
 
-**🗺️ Mapa e zonas.** O mapa vem logo a seguir, com as zonas a verde, âmbar e
+**🗺️ Mapa e zonas.** O mapa vem logo a seguir, com as zonas a verde, azul, âmbar e
 vermelho e um número em cada uma — a zona 1 é a mais a norte. Os botões ZONA
 1, 2, 3… por baixo escolhem a zona (a escolhida fica com contorno branco);
 também se pode tocar na zona, ou no número dela, no próprio mapa. O
 painel da zona diz a decisão, a percentagem da FIR, os motivos por extenso
-(ex.: "Base das nuvens 200 ft AGL (local) — abaixo de 500 ft → NO-GO"; a
+(ex.: "Base das nuvens 200–800 ft AGL (local) — abaixo de 500 ft → NO-GO": o
+intervalo escrito no GAMET, com a decisão pela mais baixa; a
 base diz também quando vem de um valor AMSL convertido contra o relevo, ou
 quando o GAMET não indicava AGL/AMSL), o alcance
 restrito (ex.: "só sobre o mar", "apenas 11–15Z — já terminou") e os
@@ -162,7 +163,11 @@ aeródromos que lá caem.
 (base, visibilidade, trovoada, CB, turbulência, gelo, vento…) e uma coluna por
 zona. Vermelho: dá NO-GO; amarelo: dá MARGINAL; azul: dá GO COND. (abaixo do
 tecto); cinzento: só informativo (ex.:
-turbulência ou gelo moderados, vento a 1000 ft). Só aparecem os fenómenos que
+turbulência ou gelo moderados, vento a 1000 ft, precipitação, uma base de
+1000 ft ou mais). A precipitação escrita na visibilidade (chuva, chuvisco,
+aguaceiros, granizo pequeno) aparece a cinzento, e com chuva forte ou
+aguaceiros vem a nota "pistas de terra podem estar encharcadas — confirmar o
+estado da pista". Só aparecem os fenómenos que
 existem neste GAMET; `*` quer dizer "só em parte da zona".
 
 **🌡️ Secção II e Vento/Temp** (separadores). Nível de congelação mínimo, QNH
@@ -208,9 +213,12 @@ Em cada zona, a app aplica estas regras. Fica a pior decisão que se aplicar.
 | Base das nuvens < 1000 ft AGL | MARGINAL | Margem reduzida (GAFOR: MIKE) |
 | Trovoada isolada (`ISOL TS`) | MARGINAL | Contornável com cuidado |
 | Trovoada ocasional, frequente ou embebida | NO-GO | Não contornável em segurança |
+| Cumulonimbos isolados em `SIG CLD` (`ISOL CB`) | MARGINAL | Mesmo sem trovoada no `SIGWX`; `TCU` sozinho não conta |
+| Cumulonimbos embebidos, ocasionais, frequentes ou sem qualificador | NO-GO | Escondidos ou difíceis de contornar |
 | Turbulência ou gelo **severos** | NO-GO | A maioria dos ultraleves não tem margem estrutural nem degelo |
 | Turbulência, gelo ou onda de montanha severos **só a partir do FL100** (GAMET `ABV FL100`, ou SIGMET `FL120/210`) | GO COND. (desde a 7.0) | GO abaixo de um tecto 1000 ft abaixo do limite ("GO abaixo do FL110"): o voo VFR baixo não chega lá |
 | Turbulência ou gelo moderados | informativo | Mostrado, mas não muda a decisão |
+| Precipitação (`RA`, `DZ`, `SHRA`, `GS`…) | informativo (desde a 7.2) | Conta a visibilidade da mesma linha; com chuva forte ou aguaceiros, a nota sobre as pistas de terra |
 | Onda de montanha (`MTW`) severa | NO-GO | Risco severo |
 | Onda de montanha (`MTW`) moderada | MARGINAL | Descendentes junto ao relevo que podem exceder a razão de subida de uma aeronave com pouca potência |
 | Vento generalizado à superfície (`SFC WSPD` / `SFC WIND`) ≥ 30 kt | NO-GO | Fora dos limites de qualquer ultraleve |
@@ -302,7 +310,7 @@ Algarve não afecta Lisboa.
 
 ## 10. Qualidade e testes
 
-- **2888 testes automáticos** cobrem a leitura do texto, a geometria, as
+- **2890 testes automáticos** cobrem a leitura do texto, a geometria, as
   decisões, os dados aeronáuticos e a app completa. Cada erro alguma vez
   encontrado tem um teste que impede que volte a aparecer.
 - **Verificação cruzada:** em centenas de GAMETs gerados, a decisão de cada
@@ -322,7 +330,7 @@ Algarve não afecta Lisboa.
 pip install -r requirements.txt -r requirements-dev.txt
 streamlit run app.py               # a app principal (Streamlit)
 cd nicegui_app && python main.py   # a versão de reserva (NiceGUI), http://localhost:8080
-python3 -m pytest                  # os testes (2888)
+python3 -m pytest                  # os testes (2890)
 ```
 
 | Ficheiro / pasta | Conteúdo |

@@ -347,3 +347,26 @@ def test_arquivo_intervalo_nunca_abaixo_da_base(eng):
             if c:
                 assert c["valor"].startswith(f"{r['regioes'][i]['base']} ft") or \
                     c["valor"].startswith(f"{r['regioes'][i]['base']}–"), (p.name, c)
+
+
+# ------------------------------------------------------------ legenda (7.2.1)
+
+def test_app_legenda_actualizada(app_path):
+    """(7.2.1, pedido do Duarte a 29-nov-2026) A legenda explica a
+    precipitação, o intervalo da base, os níveis dos SIGMET e o CB."""
+    at = _app(app_path, _gamet_em_vigor("SECN I SFC VIS:LCA 3000M RA/BR"))
+    leg = next(m.value for m in at.markdown if "Referência técnica" in m.value)
+    for txt in ("Precipitação", "pistas de terra podem estar encharcadas",
+                "200–800 ft AGL", "a mais baixa", "FL195", "CB ISOL → MARGINAL",
+                "TCU sozinho não conta", "Resto do período", "MT ABV",
+                "SFC WIND", "conta para a decisão"):
+        assert txt in leg, txt
+    assert "SIGMET em vigor → NO-GO\n" not in leg
+
+
+def test_nicegui_le_a_mesma_legenda(app_path):
+    """A NiceGUI tira a legenda do app.py por uma expressão regular: tem de
+    continuar a encontrá-la, inteira."""
+    src = Path(app_path).read_text(encoding="utf-8")
+    m = re.search(r'st\.markdown\("""\n(### 📐 Referência técnica.*?)"""\)', src, re.S)
+    assert m and "Abreviaturas" in m.group(1) and "Precipitação" in m.group(1)
