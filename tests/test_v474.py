@@ -96,7 +96,9 @@ def test_annotate_window_notes_com_prefixo(eng):
     ini = datetime(2026, 11, 6, 9, tzinfo=timezone.utc)
     agora = datetime(2026, 11, 6, 12, 30, tzinfo=timezone.utc)
     n = eng.annotate_window_notes([PARCIAL + "VIS: apenas 09–11Z"], ini, agora)
-    assert n == [PARCIAL + "VIS: apenas 09–11Z — já terminou"]
+    # 7.2.2: "já terminou às 11Z" (com a hora; às 12:30 a margem de 1 h do
+    # resto do período já passou, por isso não há a frase do «Resto do período»)
+    assert n == [PARCIAL + "VIS: apenas 09–11Z — já terminou às 11Z"]
 
 
 # ---------------------------------------------------------------- _notas_fundidas
