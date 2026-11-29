@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.2.1"
+APP_VERSION = "7.2.2"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -1806,12 +1806,39 @@ def janela_intervalo(window, start_dt):
     return ini, fim
 
 def annotate_window_notes(notas, start_dt, now=None):
-    """Acrescenta o estado actual às notas de janela horária."""
+    """Acrescenta o estado actual às notas de janela horária.
+
+    (7.2.2, pedido do Duarte a 29-nov-2026) "já terminou às 12Z" (com a
+    hora; "activo agora" e "ainda não começou" ficam). Enquanto a margem do
+    resto do período (`_RESTO_MARGEM`, 1 h) não passou, diz também que o
+    "Resto do período" só a deixa de contar a partir dessa hora — nunca diz
+    que já não conta (um bloco de janela ambígua conta sempre)."""
     saida = []
+    now = now or datetime.now(timezone.utc)
     for n in notas or []:
         estado = window_status(n, start_dt, now) if "apenas" in n and _WINDOW_RE.search(n) else ""
+        iv = janela_intervalo(n, start_dt) if estado else None
+        if iv:
+            _, fim = iv
+            if estado == "já terminou":
+                estado = f"já terminou às {fim:%H}Z"
+                margem = fim + _RESTO_MARGEM
+                if now < margem:
+                    estado += (f"; o «Resto do período» só a deixa de contar a partir das "
+                               f"{margem:%H}Z")
         saida.append(f"{n} — {estado}" if estado else n)
     return saida
+
+
+_NOTA_PIOR_CASO = ("A cor da zona é o pior caso de todo o período do GAMET: o que já "
+                   "terminou continua a contar nela. Para o que falta, vê o «Resto do "
+                   "período», quando aparece.")
+
+
+def nota_pior_caso(notas):
+    """(7.2.2) Frase para juntar uma vez ao alcance quando alguma janela já
+    terminou ("" se nenhuma)."""
+    return _NOTA_PIOR_CASO if any("já terminou" in x for x in notas or ()) else ""
 
 # Fenómenos de SIGWX (além da trovoada) que forçam NO-GO, com a descrição
 # usada nos motivos. GR isolado = granizo sem trovoada (TSGR conta como TS).
@@ -5449,10 +5476,14 @@ def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None):
         if ip:
             for k, parte in enumerate(textwrap.wrap(precip_legivel(ip), 105)):
                 linha(("• " if k == 0 else "  ") + parte, x=0.07, fontsize=8, color="#555")
-        for nota in annotate_window_notes(reg.get("notas"), inicio):
+        _notas_pdf = annotate_window_notes(reg.get("notas"), inicio)
+        for nota in _notas_pdf:
             for k, parte in enumerate(textwrap.wrap("Alcance: " + _alcance_legivel(nota), 105)):
                 linha(("  " if k else "  ") + parte, x=0.07, fontsize=7.5,
                       color="#666", style="italic")
+        if nota_pior_caso(_notas_pdf):
+            for parte in textwrap.wrap(nota_pior_caso(_notas_pdf), 105):
+                linha("  " + parte, x=0.07, fontsize=7.5, color="#666", style="italic")
         pontos = _pontos_da_regiao(regions, reg)
         codigos = [p[p.rfind("(") + 1:p.rfind(")")] if "(" in p else p for p in pontos]
         txt = (f"Aeródromos e pistas ({len(pontos)}): " + ", ".join(codigos)
@@ -6805,9 +6836,24 @@ def _pontos_da_regiao(regions, region):
             if find_region_for_point(regions, la, lo) is region]
 
 
+# (7.2.2, pedido do Duarte a 29-nov-2026) A superfície por extenso no alcance:
+# "apenas sobre a costa e terra" não dizia que o mar fica de fora.
+_ALCANCE_SUP = {
+    "apenas sobre terra": "apenas sobre terra (não sobre o mar)",
+    "apenas sobre a faixa costeira": "apenas na faixa costeira (cerca de 10 km para cada lado da costa)",
+    "apenas sobre o mar": "apenas sobre o mar (não em terra)",
+    "apenas sobre a costa e o mar": "apenas sobre o mar e a faixa costeira (não no interior)",
+    "apenas sobre a costa e terra": "apenas sobre terra e a faixa costeira (não sobre o mar)",
+}
+_ALCANCE_SUP_RE = re.compile("(" + "|".join(sorted(map(re.escape, _ALCANCE_SUP),
+                                                   key=len, reverse=True)) + r")(?=\s*(?:—|;|,|$))")
+
+
 def _alcance_legivel(nota):
-    """(5.1) Nota de alcance sem jargão interno ("(área já recortada)")."""
-    return re.sub(r"\s*\(área já recortada\)", "", str(nota))
+    """(5.1) Nota de alcance sem jargão interno ("(área já recortada)").
+    (7.2.2) Com a superfície por extenso ("… (não sobre o mar)")."""
+    txt = re.sub(r"\s*\(área já recortada\)", "", str(nota))
+    return _ALCANCE_SUP_RE.sub(lambda m: _ALCANCE_SUP[m.group(1)], txt)
 
 
 def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None):
@@ -6831,6 +6877,8 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None):
         itens += (f'<li class="gv-precip"><span class="gv-pt" style="background:'
                   f'{_QUADRO_COR["INFO"][0]}"></span>{_e(precip_legivel(ip))}</li>')
     alc = "".join(f'<li class="gv-alc">Alcance: {_e(_alcance_legivel(x))}</li>' for x in notas)
+    if nota_pior_caso(notas):
+        alc += f'<li class="gv-alc">{_e(nota_pior_caso(notas))}</li>'
     pontos = _pontos_da_regiao(regions, region)
     lista = (f'<details class="gv-pts"><summary>{len(pontos)} aeródromos e pistas</summary>'
              f'<p>{_e(", ".join(pontos))}</p></details>' if pontos

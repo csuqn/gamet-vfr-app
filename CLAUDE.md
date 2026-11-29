@@ -947,6 +947,22 @@ caso do período e o resto do período, o `MT ABV`, a nota da Secção II, as co
 do quadro, as etiquetas dos avisos e mais abreviaturas. Até à 7.2 dizia "MT
 OBSC, VA, SIGMET em vigor → NO-GO", sem a regra dos níveis da 6.0/7.0, e não
 tinha a regra do CB.
+**Notas de alcance (7.2.2, pedido do Duarte a 29-nov-2026; só texto).** Captura
+de "Alcance: BASE: apenas 09–12Z — já terminou" / "apenas sobre a costa e
+terra": "isso quer dizer exactamente o quê?". `annotate_window_notes` passa a
+dizer "já terminou às 12Z" e, até passar a margem do resto do período
+(`_RESTO_MARGEM`), "; o «Resto do período» só a deixa de contar a partir das
+13Z" — nunca diz que já não conta (um bloco de janela ambígua conta sempre);
+"activo agora" e "ainda não começou" ficam. Quando alguma janela da zona já
+terminou, o painel e o PDF juntam uma vez `nota_pior_caso`: "A cor da zona é o
+pior caso de todo o período do GAMET: o que já terminou continua a contar nela.
+Para o que falta, vê o «Resto do período», quando aparece." `_alcance_legivel`
+escreve a superfície por extenso (`_ALCANCE_SUP`: "apenas sobre terra e a faixa
+costeira (não sobre o mar)", "… (não no interior)", "apenas na faixa costeira
+(cerca de 10 km para cada lado da costa)"), só na apresentação — as notas das
+regiões (`region["notas"]`) ficam iguais, por causa das comparações com motores
+anteriores. `test_v474.test_annotate_window_notes_com_prefixo` passa a esperar
+"já terminou às 11Z". Testes em `test_v722.py`.
 
 **Resto do período (4.2, pedido do Duarte a 28-out-2026).** A janela `HH/HH`
 continua a **não** mudar a decisão principal: veredicto, cores e regiões são o
@@ -1001,7 +1017,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2890 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2861 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+2910 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2881 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1368,6 +1384,10 @@ python3 -m pytest
   7 formas, fora da igualdade, quadro/painel/PDF, decisão pela mais baixa, base
   ≥ 1000 ft a cinzento, AMSL; no arquivo o fim nunca abaixo da base); legenda
   da 7.2.1 (textos novos na app e a NiceGUI continua a encontrá-la)
+- `tests/test_v722.py` — notas de alcance (7.2.2): "já terminou às 12Z" com a
+  frase do resto do período até à margem e sem ela depois (a hora é a mesma a
+  que `resto_do_periodo` deixa de contar o bloco), 24Z, frase do pior caso uma
+  vez por zona, superfície por extenso (e "terra e mar" intacto), painel, PDF
 - `tests/test_v35_contra_34.py` — 400 subentradas geradas (qualificadores
   antes/depois do cardinal, AND/espaço, MAR/LAN/COT, janela, diagonais):
   nos 52 aeródromos e numa grelha de 0,2°, a decisão nunca é mais permissiva
