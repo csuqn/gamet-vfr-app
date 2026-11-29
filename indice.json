@@ -1280,6 +1280,13 @@
    "inicio": "2026-11-29T15:00Z",
    "fim": "2026-11-29T21:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/11/20261129T2053Z_292100-300300_bf59dba6b4.txt",
+   "recolhido": "2026-11-29T20:53Z",
+   "inicio": "2026-11-29T21:00Z",
+   "fim": "2026-11-30T03:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
