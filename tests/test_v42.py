@@ -30,7 +30,7 @@ import pytest
 
 import conftest
 from conftest import avisos_redaccao_43, build_gamet, indice_sem_graus, indice_sem_linhas, motivos_sem_camada_471
-from test_v43 import avisos_secn2_como_42
+from test_v43 import REGIOES_JANELA_24, avisos_secn2_como_42, regioes_iguais_salvo_janela_24
 
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 RAIZ = Path(__file__).resolve().parent.parent
@@ -297,12 +297,19 @@ def test_html_resto_escapado_e_nunca_mais_severo(eng):
 
 # --- Propriedade: todo o arquivo, várias horas, contra a 4.1 -------------------
 
-def _iguais(novo, antigo, nome=""):
-    assert novo["por_dec"] == antigo["por_dec"]
+def _iguais(novo, antigo, nome="", eng=None):
+    """Devolve True se as regiões só diferem pela janela 21/24
+    (test_v43.REGIOES_JANELA_24, conjunto fixo; precisa de `eng`)."""
     # test_v43.SECN2_JANELA_43 (conjunto fixo): só a janela de uma base na nota
     # da Secção II pode mudar (janela a meio da linha, 4.3)
     assert avisos_secn2_como_42(nome, avisos_redaccao_43(novo["avisos"])) == antigo["avisos"]
     assert novo["faixa_sig"] == antigo["faixa_sig"]
+    if eng is not None and len(novo["regioes"]) != len(antigo["regioes"]):
+        # Desde a 4.3 a janela "21/24" é lida (a 4.1 só lia até 23): pode
+        # partir uma região em duas com notas diferentes (GAMET real 292100)
+        regioes_iguais_salvo_janela_24(eng, novo, antigo, nome)
+        return True
+    assert novo["por_dec"] == antigo["por_dec"]
     assert len(novo["regioes"]) == len(antigo["regioes"])
     for a, b in zip(novo["regioes"], antigo["regioes"]):
         assert set(a) == set(b)
@@ -323,6 +330,7 @@ def _iguais(novo, antigo, nome=""):
                         == sorted(motivos_sem_camada_471(b[k]))), k
             else:
                 assert a[k] == b[k], k
+    return False
 
 
 def _horas(ini, fim):
@@ -363,6 +371,7 @@ def test_arquivo_principal_igual_a_41_e_resto_nunca_mais_severo(eng, eng41):
         eng))  # 4.5, 4.6, 4.5.1
     entradas = {e["ficheiro"]: e for e in (indice or {}).get("gamets", [])}
     com_resto = 0
+    regioes_24 = set()
     for f in ficheiros:
         texto = conftest.sfc_wind_475(f.read_text(encoding="utf-8"))  # 4.7.5
         if conftest.superficie_476(eng, texto):
@@ -382,15 +391,19 @@ def test_arquivo_principal_igual_a_41_e_resto_nunca_mais_severo(eng, eng41):
         entrada = entradas.get(str(f.relative_to(RAIZ / "dados")))
         for agora in _horas(ini, fim):
             novo = eng.analisar_gamet(texto, agora=agora)
-            _iguais(novo, eng41.analisar_gamet(texto, agora=agora), f.name)
+            if _iguais(novo, eng41.analisar_gamet(texto, agora=agora), f.name, eng):
+                regioes_24.add(f.name)
             com_resto += _verifica_resto(eng, novo, agora)
             if entrada:
                 novo = eng.analisar_gamet(texto, "arquivo_hist", indice=indice,
                                           entrada=entrada, agora=agora)
-                _iguais(novo, eng41.analisar_gamet(texto, "arquivo_hist", indice=indice,
-                                                   entrada=entrada, agora=agora), f.name)
+                if _iguais(novo, eng41.analisar_gamet(texto, "arquivo_hist", indice=indice,
+                                                      entrada=entrada, agora=agora), f.name, eng):
+                    regioes_24.add(f.name)
                 com_resto += _verifica_resto(eng, novo, agora)
     assert com_resto > 0          # o arquivo tem janelas que terminam
+    # test_v43.REGIOES_JANELA_24: conjunto fixo
+    assert regioes_24 == {n for n in REGIOES_JANELA_24 if any(f.name == n for f in ficheiros)}
 
 
 # --- As duas interfaces --------------------------------------------------------

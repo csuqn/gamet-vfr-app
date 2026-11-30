@@ -949,6 +949,61 @@ def test_arquivo_igual_a_4_2(eng, eng42):
 RESTO_JANELA_24 = {"20261121T2040Z_212100-220300_254d1e725a.txt"}
 
 
+# GAMETs do arquivo em que a mesma janela `21/24` (a 4.1/4.2 só liam até 23 e
+# deixavam a subentrada sem janela; a 4.3 lê-a) muda as REGIÕES: a subentrada
+# 21–24Z fica com a nota "apenas 21–24Z" e a região NO-GO parte-se em duas com
+# notas diferentes (por_dec igual a menos do último algarismo, por somar duas
+# áreas). Conjunto fixo (os testes contra a 4.1/4.2 falham se aparecer outro).
+# 292100/300300 de 29-nov-2026: `SFC VIS:21/24 BTN N3900 AND N4100 LAN LCA
+# 0100-5000M FG/BR 00/03 S OF N4100 LAN LCA …` e o mesmo em SIG CLD (`LCA BKN
+# 002-008/012HFT AGL`): 3 regiões (2 NO-GO + GO); na 4.1/4.2, 2. Verificado a
+# 30-nov-2026: o texto com `20/23` (que as três versões lêem) ou sem a janela
+# dá regiões iguais às da 4.1/4.2 — a diferença é só a leitura da janela.
+REGIOES_JANELA_24 = {"20261129T2053Z_292100-300300_bf59dba6b4.txt"}
+
+
+def regioes_iguais_salvo_janela_24(eng, novo, antigo, nome):
+    """Para os GAMETs de REGIOES_JANELA_24: as decisões (52 aeródromos e
+    grelha de 0,3°) e a área de cada decisão (geometria, 1e-12) são iguais às
+    da 4.1/4.2; cada região nova cabe numa antiga com a mesma decisão, os
+    mesmos valores e motivos e, sem as notas "apenas HH–24Z", as mesmas notas.
+    Avisos e faixa comparam-se à parte (iguais)."""
+    from shapely.ops import unary_union
+    assert nome in REGIOES_JANELA_24, (nome, "regiões diferentes das da 4.1/4.2")
+    assert len(novo["regioes"]) > len(antigo["regioes"]), nome
+    assert set(novo["por_dec"]) == set(antigo["por_dec"]), nome
+    for d in novo["por_dec"]:
+        assert abs(novo["por_dec"][d] - antigo["por_dec"][d]) < 1e-9, (nome, d)
+        un = unary_union([g["polygon"] for g in novo["regioes"] if g["decision"] == d])
+        uv = unary_union([g["polygon"] for g in antigo["regioes"] if g["decision"] == d])
+        assert un.symmetric_difference(uv).area < 1e-12, (nome, d)
+    for k, (la, lo) in _pontos(eng, grelha=True):
+        rn = eng.find_region_for_point(novo["regioes"], la, lo)
+        rv = eng.find_region_for_point(antigo["regioes"], la, lo)
+        assert (rn or {}).get("decision") == (rv or {}).get("decision"), (nome, k)
+    so_24 = 0
+    for a in novo["regioes"]:
+        cabe = [b for b in antigo["regioes"]
+                if a["polygon"].difference(b["polygon"]).area < 1e-12]
+        assert len(cabe) == 1, (nome, a["label"])
+        b = cabe[0]
+        assert set(a) == set(b), nome
+        for k in a:
+            if k in ("polygon", "label"):
+                continue
+            if k == "notas":
+                sem = [n for n in conftest.notas_sem_parcial_474(a[k])
+                       if not re.search(r"apenas \d{2}–24Z", n)]
+                assert sem == b[k], (nome, a[k], b[k])
+                so_24 += len(sem) < len(a[k])
+            elif k == "reasons":
+                assert (conftest.motivos_sem_parcial_473(conftest.motivos_sem_camada_471(a[k]))
+                        == sorted(conftest.motivos_sem_camada_471(b[k]))), (nome, k)
+            else:
+                assert a[k] == b[k], (nome, k)
+    assert so_24 > 0, nome      # a diferença vem da nota da janela 21–24Z
+
+
 def test_arquivo_analise_completa_e_resto(eng, eng42):
     fich = _arquivo()
     if not fich:
@@ -958,6 +1013,7 @@ def test_arquivo_analise_completa_e_resto(eng, eng42):
         eng))  # 4.5, 4.6, 4.5.1
     entradas = {e["ficheiro"]: e for e in (indice or {}).get("gamets", [])}
     menos_severos = set()
+    regioes_24 = set()
     for f in fich:
         texto = conftest.sfc_wind_475(f.read_text(encoding="utf-8"))  # 4.7.5
         if conftest.linha_48(texto):
@@ -992,13 +1048,19 @@ def test_arquivo_analise_completa_e_resto(eng, eng42):
                         assert b.window.endswith("–24Z"), (f.name, b.window, b.parte)
                         iv = eng.janela_intervalo(b.window, ini)
                         assert iv[1] + eng._RESTO_MARGEM <= agora, (f.name, b.window)
-                assert novo["por_dec"] == antigo["por_dec"], f.name
                 # SECN2_JANELA_43: só a janela da base na nota da Secção II
                 assert (avisos_secn2_como_42(f.name, avisos_redaccao_43(novo["avisos"]))
                         == antigo["avisos"]), f.name
+                if len(novo["regioes"]) != len(antigo["regioes"]):
+                    # REGIOES_JANELA_24: a janela 21/24 parte uma região
+                    regioes_iguais_salvo_janela_24(eng, novo, antigo, f.name)
+                    regioes_24.add(f.name)
+                    continue
+                assert novo["por_dec"] == antigo["por_dec"], f.name
                 assert [g["decision"] for g in novo["regioes"]] == \
                        [g["decision"] for g in antigo["regioes"]]
     assert menos_severos == {n for n in RESTO_JANELA_24 if any(f.name == n for f in fich)}
+    assert regioes_24 == {n for n in REGIOES_JANELA_24 if any(f.name == n for f in fich)}
 
 
 def test_arquivo_212100_janela_24_ignorada_as_0245(eng, eng42):
@@ -1032,6 +1094,33 @@ def test_arquivo_212100_janela_24_ignorada_as_0245(eng, eng42):
     # A decisão principal (pior caso do período) não muda
     assert rn["por_dec"] == rv["por_dec"]
 
+
+
+def test_arquivo_292100_janela_24_parte_a_regiao(eng, eng42):
+    """GAMET real 292100/300300 de 29-nov-2026 (REGIOES_JANELA_24): a 4.3+ dá
+    aos blocos `21/24 BTN N3900 AND N4100 LAN …` a janela 21–24Z (a 4.2 deixava-
+    -os sem janela) e a região NO-GO parte-se em duas (notas diferentes), com as
+    mesmas decisões e a mesma área. A causa é só a janela: com `20/23` (que a
+    4.2 lê) ou sem janela, as regiões são iguais às da 4.2."""
+    f = RAIZ / "dados" / "gamets" / "2026" / "11" / "20261129T2053Z_292100-300300_bf59dba6b4.txt"
+    if not f.exists():
+        pytest.skip("arquivo (ramo dados) não disponível")
+    texto = f.read_text(encoding="utf-8")
+    assert texto.count("21/24 BTN N3900 AND N4100 LAN LCA") == 2   # SFC VIS e SIG CLD
+    agora = datetime(2026, 11, 29, 21, 30, tzinfo=timezone.utc)
+    bn, bv = eng.parse_gamet(texto)[0], eng42.parse_gamet(texto)[0]
+    assert sorted(b.window for b in bn) == ["00–03Z", "00–03Z", "21–24Z", "21–24Z"]
+    assert sorted(b.window for b in bv) == ["", "", "00–03Z", "00–03Z"]
+    rn, rv = eng.analisar_gamet(texto, agora=agora), eng42.analisar_gamet(texto, agora=agora)
+    assert [g["decision"] for g in rn["regioes"]] == ["NO-GO", "NO-GO", "GO"]
+    assert [g["decision"] for g in rv["regioes"]] == ["NO-GO", "GO"]
+    regioes_iguais_salvo_janela_24(eng, rn, rv, f.name)
+    for outra in ("20/23 BTN", "BTN"):
+        t = texto.replace("21/24 BTN", outra)
+        rn, rv = eng.analisar_gamet(t, agora=agora), eng42.analisar_gamet(t, agora=agora)
+        assert rn["por_dec"] == rv["por_dec"], outra
+        assert [(g["decision"], g["notas"]) for g in rn["regioes"]] == \
+               [(g["decision"], g["notas"]) for g in rv["regioes"]], outra
 
 
 def test_arquivo_250300_secn2_janela_a_meio_da_linha(eng, eng42):
