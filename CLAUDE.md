@@ -600,10 +600,11 @@ hhmmZ]`, a área (coordenadas, `WI`, `OF`, `BTN`, `LINE`, `nnNM`, `ENTIRE FIR`,
 cardinais, `AND`, `-`), `MOV dir nnKT|KMH`/`STNR`, `INTSF`/`WKN`/`NC` e `=`,
 não pode sobrar nada — qualquer outra coisa (`OCNL TSRA`, um segundo
 fenómeno, `040/060`, `1500 M`, `F050/150`, `FL150`, `SFC-FL100`, `(CAT)`,
-minúsculas) → None, o SIGMET conta. Os 18 SIGMETs do arquivo que saem da
+minúsculas) → None, o SIGMET conta. Os 20 SIGMETs do arquivo que saem da
 decisão (todos SEV TURB, FL200–FL350; o U03 192100 de 19-nov entrou a
-20-nov e o U01 271055 de 27-nov, FL350/370, a 28-nov, confirmados no
-relatório diário) são um conjunto fixo em
+20-nov, o U01 271055 de 27-nov, FL350/370, a 28-nov, e o U01 291920 e o U02
+292320 de 29-nov, FL300/430 e FL300/400, a 30-nov, confirmados no relatório
+diário) são um conjunto fixo em
 `test_v60.test_arquivo_conjunto_fixo_dos_sigmets_altos`, que falha se
 aparecer outro. Então `blocos_sigmet` dá um bloco
 `SIGMET_ALTO` (não NO-GO): `decision()` junta o motivo "SIGMET … (acima dos
@@ -1035,7 +1036,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2943 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2914 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+2944 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2915 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
