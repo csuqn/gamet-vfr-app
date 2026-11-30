@@ -1294,6 +1294,13 @@
    "inicio": "2026-11-30T03:00Z",
    "fim": "2026-11-30T09:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/11/20261130T0840Z_300900-301500_c90be34bcd.txt",
+   "recolhido": "2026-11-30T08:40Z",
+   "inicio": "2026-11-30T09:00Z",
+   "fim": "2026-11-30T15:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
