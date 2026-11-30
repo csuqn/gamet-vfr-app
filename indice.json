@@ -1308,6 +1308,13 @@
    "inicio": "2026-11-30T15:00Z",
    "fim": "2026-11-30T21:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/11/20261130T2043Z_302100-010300_4dcf0fed2a.txt",
+   "recolhido": "2026-11-30T20:43Z",
+   "inicio": "2026-11-30T21:00Z",
+   "fim": "2026-12-01T03:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
