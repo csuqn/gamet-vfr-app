@@ -963,6 +963,24 @@ costeira (não sobre o mar)", "… (não no interior)", "apenas na faixa costeir
 regiões (`region["notas"]`) ficam iguais, por causa das comparações com motores
 anteriores. `test_v474.test_annotate_window_notes_com_prefixo` passa a esperar
 "já terminou às 11Z". Testes em `test_v722.py`.
+**Alcance em tabela (7.3, pedido do Duarte a 30-nov-2026; só apresentação).**
+"Continuo a não gostar como a informação aparece … é melhor uma tabela com as
+horas … algo claro, sem confusão" (captura com seis linhas "Alcance: BASE/VIS:
+apenas 21–24Z / 00–03Z / sobre terra"). No painel da zona e no PDF, as notas
+passam por `tabela_alcance(região, notas, blocos)`: uma linha por janela
+horária, **por ordem cronológica** (21–24Z antes de 00–03Z), com "Horas · O que
+está previsto · já passou / agora / ainda não começou" — os valores vêm dos
+blocos com essa janela que tocam a região (≥ 2%; VIS em m, base em ft, AMSL
+assinalada, "(local)" se LCA, "(parte da zona)" das notas com esse prefixo) —
+e o "onde" numa linha por superfície com os fenómenos juntos ("Base e
+visibilidade: só sobre terra (não sobre o mar)"); a frase do pior caso só
+quando há tabela. `html_alcance` desenha-a (classes `gv-horas`, `gv-agora`,
+`gv-passou`, `gv-onde`). A frase "o «Resto do período» só a deixa de contar a
+partir das …" (7.2.2) continua em `annotate_window_notes`, mas a tabela mostra
+só "já passou". Decisões, motivos e `region["notas"]` iguais
+(`comparar_versoes.py` 7.2.2 → 7.3, 181 GAMETs, com e sem `--indice`: 0/0). A
+NiceGUI fica como estava. `test_v722.test_painel_da_zona` passa a verificar a
+tabela. Testes em `test_v73.py` (no arquivo, nenhuma nota se perde).
 
 **Resto do período (4.2, pedido do Duarte a 28-out-2026).** A janela `HH/HH`
 continua a **não** mudar a decisão principal: veredicto, cores e regiões são o
@@ -1017,7 +1035,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2910 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2881 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+2943 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2914 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1388,6 +1406,11 @@ python3 -m pytest
   frase do resto do período até à margem e sem ela depois (a hora é a mesma a
   que `resto_do_periodo` deixa de contar o bloco), 24Z, frase do pior caso uma
   vez por zona, superfície por extenso (e "terra e mar" intacto), painel, PDF
+- `tests/test_v73.py` — alcance em tabela (7.3): o caso da captura do Duarte
+  (21–24Z já passou, 00–03Z agora, "Base e visibilidade: só sobre terra"),
+  painel, antes de começar e sem hora, sem blocos, LCA e parte da zona, AMSL e
+  TS, AIRMET e relevo, ordem cronológica, escape, decisões e notas iguais, PDF;
+  no arquivo nenhuma nota se perde
 - `tests/test_v35_contra_34.py` — 400 subentradas geradas (qualificadores
   antes/depois do cardinal, AND/espaço, MAR/LAN/COT, janela, diagonais):
   nos 52 aeródromos e numa grelha de 0,2°, a decisão nunca é mais permissiva

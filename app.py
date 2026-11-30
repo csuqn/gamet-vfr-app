@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.2.2"
+APP_VERSION = "7.3"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -97,6 +97,14 @@ h3 { font-size: 0.8rem !important; letter-spacing: 0.1em; text-transform: upperc
 .gv-mot li { display:flex; gap:8px; align-items:baseline; }
 .gv-mot .gv-alc { color:#B7C4D0; font-size:13px; }
 .gv-mot .gv-precip { color:#B7C4D0; }
+.gv-horas { width:100%; border-collapse:collapse; margin:8px 0 4px; font-size:13px; }
+.gv-horas th { text-align:left; color:#8FA3B5; font-weight:500; padding:3px 6px; border-bottom:1px solid #2A3A4A; }
+.gv-horas td { padding:4px 6px; color:#D5DEE7; border-bottom:1px solid #1F2C38; vertical-align:top; }
+.gv-horas td:first-child, .gv-horas td:last-child { white-space:nowrap; }
+.gv-horas tr.gv-agora td { color:#FFFFFF; font-weight:600; }
+.gv-horas tr.gv-passou td { color:#7D8E9E; }
+.gv-onde { color:#B7C4D0; font-size:13px; margin:4px 0; }
+.gv-pior { color:#8FA3B5; font-size:12px; }
 .gv-pt { flex-shrink:0; width:8px; height:8px; border-radius:2px; display:inline-block; }
 .gv-pts { margin-top:10px; font-size:13px; color:#C9D3DC; }
 .gv-pts summary { cursor:pointer; color:#9CD2FF; min-height:32px; display:flex; align-items:center; }
@@ -5476,13 +5484,13 @@ def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None):
         if ip:
             for k, parte in enumerate(textwrap.wrap(precip_legivel(ip), 105)):
                 linha(("• " if k == 0 else "  ") + parte, x=0.07, fontsize=8, color="#555")
-        _notas_pdf = annotate_window_notes(reg.get("notas"), inicio)
-        for nota in _notas_pdf:
-            for k, parte in enumerate(textwrap.wrap("Alcance: " + _alcance_legivel(nota), 105)):
-                linha(("  " if k else "  ") + parte, x=0.07, fontsize=7.5,
-                      color="#666", style="italic")
-        if nota_pior_caso(_notas_pdf):
-            for parte in textwrap.wrap(nota_pior_caso(_notas_pdf), 105):
+        _lin, _onde, _pior = tabela_alcance(reg, annotate_window_notes(reg.get("notas"), inicio),
+                                            blocos)
+        for j, t, e in _lin:
+            for k, parte in enumerate(textwrap.wrap(f"{j}  {t}" + (f"  ({e})" if e else ""), 105)):
+                linha("  " + parte, x=0.07, fontsize=7.5, color="#666", style="italic")
+        for o in _onde + ([_pior] if _pior and _lin else []):
+            for parte in textwrap.wrap(o, 105):
                 linha("  " + parte, x=0.07, fontsize=7.5, color="#666", style="italic")
         pontos = _pontos_da_regiao(regions, reg)
         codigos = [p[p.rfind("(") + 1:p.rfind(")")] if "(" in p else p for p in pontos]
@@ -6856,6 +6864,150 @@ def _alcance_legivel(nota):
     return _ALCANCE_SUP_RE.sub(lambda m: _ALCANCE_SUP[m.group(1)], txt)
 
 
+# (7.3, pedido do Duarte a 30-nov-2026) Alcance da zona em tabela: "Continuo
+# a não gostar como a informação aparece … é melhor uma tabela com as horas".
+# Uma linha por janela horária (horas, o que está previsto, já passou / agora),
+# e o "onde" numa linha por superfície, com os fenómenos juntos. Só texto.
+_NOTA_RE = re.compile(r"^(?P<parte>parte da zona: )?(?P<rot>[^:]+?): apenas (?P<resto>.*)$")
+_ROTULO_PT = {
+    "VIS": "Visibilidade", "BASE": "Base", "TS": "Trovoada", "CB": "CB",
+    "TURB": "Turbulência", "ICE": "Gelo", "MT OBSC": "Montanhas obscurecidas",
+    "VA": "Cinzas vulcânicas", "SFC WSPD": "Vento à superfície",
+    "MTW": "Onda de montanha", "SIGWX": "Tempo significativo",
+}
+_ESTADO_CURTO = (("activo agora", "agora"), ("já terminou", "já passou"),
+                 ("ainda não começou", "ainda não começou"))
+
+
+def _rot_pt(rot):
+    """"AIRMET 2 VIS" → "AIRMET 2 Visibilidade"; "VIS" → "Visibilidade"."""
+    if rot in _ROTULO_PT:
+        return _ROTULO_PT[rot]
+    m = re.match(r"^(AIRMET \S+ )(.+)$", rot)
+    if m and m.group(2) in _ROTULO_PT:
+        return m.group(1) + _ROTULO_PT[m.group(2)]
+    return rot
+
+
+def _juntar(nomes):
+    nomes = list(dict.fromkeys(nomes))
+    if len(nomes) <= 1:
+        return "".join(nomes)
+    return ", ".join(nomes[:-1]) + " e " + nomes[-1]
+
+
+def _valor_janela(rot, janela, region, blocos):
+    """Valor mais severo do fenómeno `rot` com a janela `janela` ("09–12Z")
+    nos blocos que tocam a região (≥ 2% dela), como texto curto."""
+    poly = region["polygon"]
+    if not blocos or poly.is_empty or poly.area <= 0:
+        return _rot_pt(rot)
+    vis, agl, amsl, outros, lca = [], [], [], [], True
+    for b in blocos:
+        if getattr(b, "window", "") != janela:
+            continue
+        r = _PHENOM_LABEL.get(b.phenomenon, b.phenomenon)
+        if getattr(b, "origem", ""):
+            r = f"{b.origem} {r}"
+        if r != rot:
+            continue
+        inter = b.polygon.intersection(poly)
+        if inter.is_empty or inter.area < 0.02 * poly.area:
+            continue
+        lca = lca and b.qualifier == "LCA"
+        if b.phenomenon == "VIS":
+            vis.append(b.value)
+        elif b.phenomenon == "BASE_AGL":
+            agl.append(b.value)
+        elif b.phenomenon == "BASE_AMSL":
+            amsl.append(b.value)
+        else:
+            outros.append(str(b.value))
+    nome = _rot_pt(rot)
+    if vis:
+        txt = f"{nome} {min(vis)} m"
+    elif agl:
+        txt = f"{nome} {min(agl)} ft"
+    elif amsl:
+        txt = f"{nome} {min(amsl)} ft AMSL"
+    elif outros:
+        txt = f"{nome} {'/'.join(dict.fromkeys(outros))}"
+    else:
+        return nome
+    return txt + (" (local)" if lca else "")
+
+
+def tabela_alcance(region, notas, blocos=None):
+    """(7.3) O alcance da zona arrumado: (linhas, onde, pior_caso).
+
+    linhas: [(janela "21–24Z", "Base 200 ft · Visibilidade 3000 m", estado)]
+    por ordem das notas (estado "agora" / "já passou" / "ainda não começou" /
+    ""); onde: ["Base e visibilidade: só sobre terra (não sobre o mar)", …]
+    (fenómenos com o mesmo alcance juntos); pior_caso: a frase de
+    `nota_pior_caso` ou "". Uma nota "parte da zona" leva "(parte da zona)"."""
+    janelas, ordem_j, onde, ordem_o = {}, [], {}, []
+    for nota in notas or ():
+        m = _NOTA_RE.match(str(nota))
+        if not m:
+            onde.setdefault(_alcance_legivel(nota), [])
+            if _alcance_legivel(nota) not in ordem_o:
+                ordem_o.append(_alcance_legivel(nota))
+            continue
+        rot, resto = m.group("rot"), m.group("resto")
+        parte = " (parte da zona)" if m.group("parte") else ""
+        mj = re.match(r"(\d{2}–\d{2}Z)(?: — (.*))?$", resto)
+        if mj:
+            janela, est = mj.group(1), mj.group(2) or ""
+            estado = next((curto for longo, curto in _ESTADO_CURTO if est.startswith(longo)), "")
+            if janela not in janelas:
+                janelas[janela] = {"itens": [], "estado": estado}
+                ordem_j.append(janela)
+            janelas[janela]["itens"].append(_valor_janela(rot, janela, region, blocos) + parte)
+            continue
+        txt = _alcance_legivel(f"{rot}: apenas {resto}").split(": ", 1)[1]
+        txt = re.sub(r"^apenas ", "só ", txt)
+        chave = txt + parte
+        if chave not in onde:
+            onde[chave] = []
+            ordem_o.append(chave)
+        onde[chave].append(_rot_pt(rot))
+    # Por ordem cronológica: com horas da noite e da madrugada (21–24Z e
+    # 00–03Z no mesmo GAMET) as da madrugada vêm depois.
+    h1s = [int(j[:2]) for j in ordem_j]
+    vira = any(h >= 18 for h in h1s) and any(h <= 6 for h in h1s)
+    ordem_j = sorted(ordem_j, key=lambda j: int(j[:2]) + (24 if vira and int(j[:2]) < 12 else 0))
+    linhas = [(j, " · ".join(dict.fromkeys(janelas[j]["itens"])), janelas[j]["estado"])
+              for j in ordem_j]
+    onde_txt = []
+    for chave in ordem_o:
+        nomes = onde[chave]
+        if nomes:
+            nomes = list(dict.fromkeys(nomes))
+            # "Base e visibilidade": só o primeiro com maiúscula (as siglas ficam)
+            nomes = [nomes[0]] + [x if x.isupper() or x.startswith("AIRMET") else x[0].lower() + x[1:]
+                                  for x in nomes[1:]]
+            onde_txt.append(f"{_juntar(nomes)}: {chave}")
+        else:
+            onde_txt.append(chave)
+    return linhas, onde_txt, nota_pior_caso(notas)
+
+
+def html_alcance(region, notas, blocos=None):
+    """(7.3) HTML da tabela de horas e das linhas "onde" do painel da zona."""
+    linhas, onde, pior = tabela_alcance(region, notas, blocos)
+    out = ""
+    if linhas:
+        corpo = "".join(
+            f'<tr class="{"gv-agora" if e == "agora" else ("gv-passou" if e == "já passou" else "")}">'
+            f'<td>{_e(j)}</td><td>{_e(t)}</td><td>{_e(e)}</td></tr>' for j, t, e in linhas)
+        out += ('<table class="gv-horas"><thead><tr><th>Horas</th><th>O que está previsto</th>'
+                f'<th></th></tr></thead><tbody>{corpo}</tbody></table>')
+    out += "".join(f'<p class="gv-onde">{_e(o)}</p>' for o in onde)
+    if pior and linhas:
+        out += f'<p class="gv-onde gv-pior">{_e(pior)}</p>'
+    return out
+
+
 def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None):
     """(5.1) Painel da zona escolhida: "Zona n", % da FIR, decisão, resto do
     período, motivos por extenso, alcance e a lista de aeródromos (a abrir)."""
@@ -6876,9 +7028,7 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None):
     if ip:
         itens += (f'<li class="gv-precip"><span class="gv-pt" style="background:'
                   f'{_QUADRO_COR["INFO"][0]}"></span>{_e(precip_legivel(ip))}</li>')
-    alc = "".join(f'<li class="gv-alc">Alcance: {_e(_alcance_legivel(x))}</li>' for x in notas)
-    if nota_pior_caso(notas):
-        alc += f'<li class="gv-alc">{_e(nota_pior_caso(notas))}</li>'
+    alc = html_alcance(region, notas, blocos)
     pontos = _pontos_da_regiao(regions, region)
     lista = (f'<details class="gv-pts"><summary>{len(pontos)} aeródromos e pistas</summary>'
              f'<p>{_e(", ".join(pontos))}</p></details>' if pontos
@@ -6889,7 +7039,7 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None):
         f'<span class="gv-znome">Zona {n}</span><span class="gv-k">{pct:.0f}% DA FIR'
         f'{_e(_txt_tecto(region).upper())}</span>'
         f'{html_resto(resto, region["decision"])}</div>{html_chip(region["decision"])}</div>'
-        f'<ul class="gv-mot">{itens}{alc}</ul>{lista}</div>')
+        f'<ul class="gv-mot">{itens}</ul>{alc}{lista}</div>')
 
 
 def html_meu_aerodromo(nome, n_zona, region, resto=None):

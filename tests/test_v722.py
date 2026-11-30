@@ -102,7 +102,10 @@ def test_painel_da_zona(eng):
     reg = next(x for x in r["regioes"] if x["decision"] == "NO-GO")
     notas = eng.annotate_window_notes(reg.get("notas"), INI, _t(12, 11))
     t = _texto(eng.html_zona(1, reg, 50, r["regioes"], notas=notas, blocos=r["blocos"]))
-    assert "já terminou às 12Z; o «Resto do período» só a deixa de contar a partir das 13Z" in t
+    # Desde a 7.3 (pedido do Duarte a 30-nov-2026) o painel mostra o alcance em
+    # tabela: "09–12Z | Base 200 ft | já passou" (ver test_v73.py); as notas
+    # de annotate_window_notes continuam iguais (testes acima).
+    assert "09–12Z Base 200 ft já passou" in t
     assert "(não sobre o mar)" in t
     assert t.count("pior caso de todo o período") == 1
 
