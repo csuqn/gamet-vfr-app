@@ -42,7 +42,7 @@ import conftest
 from conftest import build_gamet
 
 REF70 = Path(__file__).resolve().parent / "referencia" / "app_7_0.py"
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2, None: -1}
 
 G241500_F = DADOS / "gamets/2026/11/20261124T1454Z_241500-242100_96df58cc0f.txt"

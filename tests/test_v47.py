@@ -14,6 +14,7 @@
 
 Nada do motor de decisão muda.
 """
+import conftest
 import asyncio
 import json
 import sys
@@ -25,7 +26,7 @@ import pytest
 from conftest import build_gamet, veredicto
 
 RAIZ = Path(__file__).resolve().parent.parent
-INDICE_REAL = RAIZ / "dados" / "indice.json"
+INDICE_REAL = conftest.DADOS_TESTES / "indice.json"
 FMT = "%Y-%m-%dT%H:%MZ"
 
 

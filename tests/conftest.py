@@ -16,6 +16,62 @@ from pathlib import Path
 
 import pytest
 
+# ---------------------------------------------------------------------------
+# Arquivo congelado numa data (pedido do Duarte a 30-nov-2026; recomendação
+# do relatório semanal). Os testes do arquivo guardam conjuntos fixos ("estes
+# 4 GAMETs têm MT ABV") que falham sempre que entra um GAMET novo lido de
+# outra forma; com GAMETs todos os dias isso dava 3–4 PRs de manutenção por
+# semana. Desde 30-nov os testes lêem uma CÓPIA do arquivo só com os ficheiros
+# recolhidos até `ARQUIVO_CONGELADO_ATE` (pelo carimbo do nome,
+# AAAAMMDDTHHMMZ; ficheiros sem carimbo entram) e o índice filtrado da mesma
+# forma. Os GAMETs mais recentes continuam vigiados pelo relatório diário
+# (`scripts/analisar.py`, piloto × app) e pela comparação de versões do
+# revisor, que correm sobre o arquivo real. Para alargar o corte: mudar a data
+# e confirmar os conjuntos fixos (o revisor), num PR próprio.
+# ---------------------------------------------------------------------------
+import atexit
+import json
+import shutil
+import tempfile
+
+ARQUIVO_CONGELADO_ATE = "20261130T2359Z"
+_DADOS_REAIS = Path(__file__).resolve().parent.parent / "dados"
+_CARIMBO_RE = re.compile(r"(\d{8}T\d{4}Z)")
+
+
+def _dentro_do_corte(caminho):
+    m = _CARIMBO_RE.search(Path(caminho).name)
+    return m is None or m.group(1) <= ARQUIVO_CONGELADO_ATE
+
+
+def _arquivo_congelado(real=_DADOS_REAIS):
+    """Cópia de `dados/` (gamets, sigmets e indice.json) só até ao corte.
+    Devolve o caminho da cópia, ou `real` se não houver arquivo (os testes
+    do arquivo saltam, como no CI)."""
+    if not (real / "gamets").exists():
+        return real
+    destino = Path(tempfile.mkdtemp(prefix="arquivo_congelado_"))
+    atexit.register(shutil.rmtree, destino, True)
+    for pasta in ("gamets", "sigmets"):
+        for f in (real / pasta).rglob("*"):
+            if f.is_file() and _dentro_do_corte(f):
+                alvo = destino / f.relative_to(real)
+                alvo.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, alvo)
+    indice = real / "indice.json"
+    if indice.exists():
+        d = json.loads(indice.read_text(encoding="utf-8"))
+        if isinstance(d, dict):
+            d = {k: ([e for e in v if not isinstance(e, dict)
+                      or _dentro_do_corte(e.get("ficheiro", ""))] if isinstance(v, list) else v)
+                 for k, v in d.items()}
+        (destino / "indice.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return destino
+
+
+# O arquivo que os testes lêem (cópia congelada; ver acima)
+DADOS_TESTES = _arquivo_congelado()
+
 APP_FILE = "app.py"
 
 # (nome, marcador_inicio, marcador_fim) — por ordem de dependência

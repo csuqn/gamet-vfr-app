@@ -9,6 +9,7 @@ qualquer LINE dava toda a área: NO-GO em todo o continente durante 7 h.
 Agora cada qualificador é o semiplano do lado D da linha prolongada; vários
 são intersectados; na dúvida, toda a área (ou o qualificador não restringe).
 """
+import conftest
 import math
 import random
 from datetime import datetime, timezone
@@ -21,7 +22,7 @@ from conftest import build_gamet
 AGORA = datetime(2026, 10, 17, 16, 0, tzinfo=timezone.utc)
 CALMO = build_gamet("SECN I SFC VIS: N OF N4100 5000M BR", validity="171500/172100")
 
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 
 G310900 = (
     "LPPC GAMET VALID 310900/311500 LPPT- LPPC LISBOA FIR/MAINLAND AREA BLW FL150 SECN I "

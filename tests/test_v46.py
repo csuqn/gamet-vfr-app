@@ -32,7 +32,7 @@ from shapely.geometry import Point, box
 import conftest
 from conftest import build_gamet
 
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 REF452 = Path(__file__).resolve().parent / "referencia" / "app_4_5_2.py"
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 

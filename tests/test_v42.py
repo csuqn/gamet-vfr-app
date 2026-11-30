@@ -35,8 +35,8 @@ from test_v43 import REGIOES_JANELA_24, avisos_secn2_como_42, regioes_iguais_sal
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 RAIZ = Path(__file__).resolve().parent.parent
 REF = Path(__file__).resolve().parent / "referencia" / "app_4_1.py"
-ARQUIVO = RAIZ / "dados" / "gamets"
-INDICE = RAIZ / "dados" / "indice.json"
+ARQUIVO = conftest.DADOS_TESTES / "gamets"
+INDICE = conftest.DADOS_TESTES / "indice.json"
 FICHEIRO = ARQUIVO / "2026" / "10" / "20261028T0843Z_280900-281500_33018dfbf4.txt"
 
 G280900 = (
@@ -192,7 +192,7 @@ def test_margem_de_uma_hora_depois_do_fim_da_janela(eng):
 def test_margem_no_270900_lisboa_nunca_go_antes_das_12(eng):
     """GAMET real 270900: base 100 ft 09–11Z a W de W00715. Às 11:05 e 11:55 a
     linha secundária não pode dizer GO em Lisboa."""
-    g = (Path(__file__).resolve().parents[1] / "dados" / "gamets" / "2026" / "10"
+    g = (conftest.DADOS_TESTES / "gamets" / "2026" / "10"
          / "20261027T0853Z_270900-271500_c8fefbd089.txt")
     if not g.exists():
         pytest.skip("arquivo (ramo dados) não disponível")
@@ -388,7 +388,7 @@ def test_arquivo_principal_igual_a_41_e_resto_nunca_mais_severo(eng, eng41):
         ini, fim, _ = eng.parse_validity(texto, ref + timedelta(hours=12))
         if ini is None:
             continue
-        entrada = entradas.get(str(f.relative_to(RAIZ / "dados")))
+        entrada = entradas.get(str(f.relative_to(conftest.DADOS_TESTES)))
         for agora in _horas(ini, fim):
             novo = eng.analisar_gamet(texto, agora=agora)
             if _iguais(novo, eng41.analisar_gamet(texto, agora=agora), f.name, eng):

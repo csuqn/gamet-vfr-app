@@ -25,7 +25,7 @@ import conftest
 from test_v473 import G061500, INTERIOR_NORTE, _icao
 
 REF473 = Path(__file__).resolve().parent / "referencia" / "app_4_7_3.py"
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 PARCIAL = "parte da zona: "
 NOTA_BASE = "BASE: apenas sobre a costa e o mar (área já recortada)"
 NOTA_CB = "CB: apenas sobre a costa e o mar (área já recortada)"

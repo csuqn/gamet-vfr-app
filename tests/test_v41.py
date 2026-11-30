@@ -36,7 +36,7 @@ from test_v39 import AVISOS_ESPERADOS_ARQUIVO
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 RAIZ = Path(__file__).resolve().parent.parent
 REF = Path(__file__).resolve().parent / "referencia" / "app_4_0.py"
-ARQUIVO = RAIZ / "dados" / "gamets"
+ARQUIVO = conftest.DADOS_TESTES / "gamets"
 FICHEIRO = ARQUIVO / "2026" / "10" / "20261027T0853Z_270900-271500_c8fefbd089.txt"
 
 G270900 = (

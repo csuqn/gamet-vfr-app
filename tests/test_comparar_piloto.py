@@ -10,6 +10,7 @@ GAMET, modo manual) e lista os pontos em que diferem. Verifica-se:
   lapsos de contagem dos pilotos da W46 eram assim;
 - as formas de escrever o ponto e a decisão que um piloto usa.
 """
+import conftest
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import comparar_piloto as cp  # noqa: E402
 from test_v49 import G141500  # noqa: E402  (GAMET real 141500/142100)
 
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 NOME_G = "20261114T1449Z_141500-142100_0b0ae4c2af.txt"
 AGORA = cp._agora_do_ficheiro(NOME_G)
 

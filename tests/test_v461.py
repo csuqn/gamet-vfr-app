@@ -21,6 +21,7 @@ forkserver, os três métodos que a NiceGUI pode usar) e no próprio
 `nicegui.run.cpu_bound`; e, na página simulada, uma excepção na análise tem
 de tirar o briefing anterior e mostrar o erro, nos três caminhos.
 """
+import conftest
 import asyncio
 import json
 import multiprocessing as mp
@@ -40,7 +41,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "nicegui_app"))
 import main as ng  # noqa: E402
 
-DADOS = RAIZ / "dados"
+DADOS = conftest.DADOS_TESTES
 FMT = "%Y-%m-%dT%H:%MZ"
 
 # Índice sintético (não depende de dados/): o GAMET 251500 e os dois AIRMETs
