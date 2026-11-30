@@ -14,6 +14,7 @@ Caso real: SIGMET U02 de 19-nov-2026 (SEV TURB FCST … FL220/430 MOV E 40KT).
 As expectativas vêm do significado do SIGMET (fenómeno e níveis escritos),
 nunca do que o motor devolve.
 """
+import conftest
 import json
 import random
 from datetime import datetime, timezone
@@ -23,7 +24,7 @@ import pytest
 
 from conftest import build_gamet
 
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 AGORA = datetime(2026, 11, 19, 17, 30, tzinfo=timezone.utc)
 VALIDADE = "191500/192100"
@@ -559,7 +560,7 @@ _ALTOS_ARQUIVO = {
 
 
 def test_arquivo_conjunto_fixo_dos_sigmets_altos(eng):
-    p = Path(__file__).resolve().parent.parent / "dados" / "indice.json"
+    p = conftest.DADOS_TESTES / "indice.json"
     if not p.exists():
         pytest.skip("sem o arquivo (dados/)")
     indice = json.loads(p.read_text(encoding="utf-8"))
@@ -645,7 +646,7 @@ def test_revisor_cabecalho_fixo(eng, cab):
 
 
 def test_cabecalho_fixo_casa_todos_os_sigmets_do_arquivo(eng):
-    p = Path(__file__).resolve().parent.parent / "dados" / "indice.json"
+    p = conftest.DADOS_TESTES / "indice.json"
     if not p.exists():
         pytest.skip("sem o arquivo (dados/)")
     import re as _re

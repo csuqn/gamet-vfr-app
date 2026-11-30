@@ -31,7 +31,7 @@ import conftest
 from conftest import build_gamet
 
 REF45 = Path(__file__).resolve().parent / "referencia" / "app_4_5.py"
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 
 AGORA = datetime(2026, 11, 1, 11, 0, tzinfo=timezone.utc)

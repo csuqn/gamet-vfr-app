@@ -12,6 +12,7 @@ junta um aviso que as duas interfaces mostram. Só aviso: a decisão não muda.
 Os testes usam o GAMET real 201500 com a gralha "HTF" (já lida desde a 3.7)
 trocada por uma gralha nova, "HTX".
 """
+import conftest
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,7 +32,7 @@ from test_v37 import G201500, AGORA
 
 HTX = G201500.replace("008/010HTF AGL", "008/010HTX AGL", 1)
 SUB_HTX = "SIG CLD: 19/21 N OF N4100 LCA BKN 008/010HTX AGL"
-ARQUIVO = Path(__file__).resolve().parent.parent / "dados" / "gamets"
+ARQUIVO = conftest.DADOS_TESTES / "gamets"
 
 
 def _avisos(eng, texto):

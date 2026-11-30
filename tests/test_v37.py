@@ -12,6 +12,7 @@ real (800 ft) a decisão é GO e continua GO.
 HTF passa a ser lido como HFT (centenas de pés), só na expressão da base de
 nuvem.
 """
+import conftest
 import re
 import sys
 from datetime import datetime, timezone
@@ -39,7 +40,7 @@ G201500 = (
     "290/017KT PS03 290/016KT PS03 290/020KT PS04 FL150 280/024KT MS06 290/024KT MS05 "
     "300/017KT MS05 FZLVL: 12100FT AMSL 12600FT AMSL 12100FT AMSL MNM QNH:1015HPA=")
 
-FICHEIRO = (Path(__file__).resolve().parent.parent / "dados" / "gamets" / "2026" / "10"
+FICHEIRO = (conftest.DADOS_TESTES / "gamets" / "2026" / "10"
             / "20261020T1447Z_201500-202100_9641d0d85f.txt")
 
 

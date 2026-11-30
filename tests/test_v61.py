@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import analisar  # noqa: E402
 from test_v49 import G141500  # noqa: E402  (GAMET real 141500/142100)
 
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 
 # O caso da 4.7.4 com um nome que a app não conhece: o vento fica colado à VIS
 G_WINDS = build_gamet("SECN I SFC VIS:N OF N4000 LCA 3000M RA SFC WINDS:S OF N3800 35KT "

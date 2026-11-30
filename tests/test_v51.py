@@ -24,7 +24,7 @@ import conftest
 from conftest import build_gamet
 from test_geometry import GAMETS_VARIADOS
 
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 GRAV = {"GO": -1, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 
 # GAMET real 180900/181500 de 18-nov-2026 (recolhido do arquivo)

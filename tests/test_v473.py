@@ -26,7 +26,7 @@ import pytest
 import conftest
 
 REF472 = Path(__file__).resolve().parent / "referencia" / "app_4_7_2.py"
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 PARCIAL = "parte da zona: "
 
 G061500 = (

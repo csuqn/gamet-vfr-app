@@ -1046,7 +1046,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2944 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2915 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+2953 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2924 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1422,6 +1422,9 @@ python3 -m pytest
   painel, antes de começar e sem hora, sem blocos, LCA e parte da zona, AMSL e
   TS, AIRMET e relevo, ordem cronológica, escape, decisões e notas iguais, PDF;
   no arquivo nenhuma nota se perde
+- `tests/test_arquivo_congelado.py` — arquivo congelado: corte pelo carimbo do
+  nome (fronteira, sem carimbo), cópia só até ao corte (gamets, sigmets,
+  índice; o real intacto), sem arquivo, e os testes lêem exactamente a cópia
 - `tests/test_v35_contra_34.py` — 400 subentradas geradas (qualificadores
   antes/depois do cardinal, AND/espaço, MAR/LAN/COT, janela, diagonais):
   nos 52 aeródromos e numa grelha de 0,2°, a decisão nunca é mais permissiva
@@ -1433,6 +1436,21 @@ python3 -m pytest
   `user_simulation` da NiceGUI tira-o ao sair e os processos spawn/forkserver
   do `test_v461.py` rebentavam se uma simulação corresse antes (4.7). Os imports
   vêm da própria app (nunca de uma lista fixa — escondia imports em falta)
+
+**Arquivo congelado (30-nov-2026, pedido do Duarte; recomendação do relatório
+semanal W48).** Os testes do arquivo (todos os que lêem `dados/`) lêem uma
+**cópia** só com os ficheiros recolhidos até `conftest.ARQUIVO_CONGELADO_ATE`
+(`20261130T2359Z`; pelo carimbo `AAAAMMDDTHHMMZ` do nome, sem carimbo entra) e o
+`indice.json` filtrado da mesma forma — `conftest.DADOS_TESTES`, criada no
+arranque dos testes num directório temporário (`_arquivo_congelado`). Até aqui
+cada GAMET novo lido de outra forma fazia falhar um conjunto fixo e dava um PR
+de manutenção (3 na semana 48 e um a 30-nov). Os GAMETs mais recentes
+continuam vigiados pelo relatório diário (`scripts/analisar.py`, piloto × app)
+e pela comparação de versões do revisor (`comparar_versoes.py`), que usam o
+arquivo **real**; a app não muda. Para alargar o corte: mudar a data num PR
+próprio e confirmar os conjuntos fixos que falharem (revisor). Sem `dados/`
+(CI) os testes do arquivo continuam a saltar. Testes em
+`test_arquivo_congelado.py`.
 
 `test_regioes_concordam_com_oraculo` é o teste mais importante: compara a
 decisão de cada região com a decisão calculada directamente sobre os

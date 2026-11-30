@@ -22,7 +22,7 @@ import conftest
 from conftest import build_gamet
 from test_v51 import G180900, _app, _gamet_em_vigor, _texto
 
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 _PREC_RE = re.compile(r"(?<![A-Z])[+-]?(?:SH|FZ|TS)?(?:RA|DZ|SN|GS|GR|PL|SG)+(?![A-Z])")
 
 

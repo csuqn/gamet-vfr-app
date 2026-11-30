@@ -9,6 +9,7 @@ que está previsto (com os valores), "já passou" / "agora" — e o "onde" numa
 linha por superfície, com os fenómenos juntos. Só apresentação: regiões,
 decisões, motivos e notas das regiões iguais.
 """
+import conftest
 import re
 import shutil
 import subprocess
@@ -159,13 +160,12 @@ def test_pdf(eng, tmp_path):
     assert "Alcance:" not in txt
 
 
-@pytest.mark.skipif(not (__import__("pathlib").Path(__file__).resolve().parent.parent
-                         / "dados" / "gamets").exists(), reason="sem dados/")
+@pytest.mark.skipif(not (conftest.DADOS_TESTES / "gamets").exists(), reason="sem dados/")
 def test_arquivo_nada_se_perde(eng):
     """Em todo o arquivo: cada nota da região aparece na tabela (a janela) ou
     no "onde" (o resto) — nenhuma desaparece."""
     from pathlib import Path
-    for p in sorted((Path(__file__).resolve().parent.parent / "dados" / "gamets").rglob("*.txt")):
+    for p in sorted((conftest.DADOS_TESTES / "gamets").rglob("*.txt")):
         r = eng.analisar_gamet(p.read_text(encoding="utf-8"), "manual")
         for reg in r["regioes"]:
             notas = reg.get("notas") or []

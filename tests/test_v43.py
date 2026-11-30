@@ -43,9 +43,9 @@ from conftest import avisos_redaccao_43, build_gamet, indice_sem_graus, indice_s
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 RAIZ = Path(__file__).resolve().parent.parent
 REF = Path(__file__).resolve().parent / "referencia" / "app_4_2.py"
-ARQUIVO = RAIZ / "dados" / "gamets"
-SIGMETS = RAIZ / "dados" / "sigmets"
-INDICE = RAIZ / "dados" / "indice.json"
+ARQUIVO = conftest.DADOS_TESTES / "gamets"
+SIGMETS = conftest.DADOS_TESTES / "sigmets"
+INDICE = conftest.DADOS_TESTES / "indice.json"
 VAL = "280900/281500"
 
 CASO1 = "SIG CLD:09/11 N OF N4000 BKN 002/006HFT AGL 11/15 MAR"
@@ -1027,7 +1027,7 @@ def test_arquivo_analise_completa_e_resto(eng, eng42):
         ini, fim, _ = eng.parse_validity(texto, ref + timedelta(hours=12))
         if ini is None:
             continue
-        entrada = entradas.get(str(f.relative_to(RAIZ / "dados")))
+        entrada = entradas.get(str(f.relative_to(conftest.DADOS_TESTES)))
         for agora in (ini + timedelta(minutes=30), ini + timedelta(hours=3, minutes=30),
                       fim - timedelta(minutes=15)):
             for args, kw in ((("manual",), {}),
@@ -1068,7 +1068,7 @@ def test_arquivo_212100_janela_24_ignorada_as_0245(eng, eng42):
     resto os blocos das 21–24Z (terminados há 2h45) e os 17 pontos a E de W00800
     ficam menos severos do que na 4.2, que deixava o `21/24` sem janela
     (ambíguo)."""
-    f = RAIZ / "dados" / "gamets" / "2026" / "11" / "20261121T2040Z_212100-220300_254d1e725a.txt"
+    f = conftest.DADOS_TESTES / "gamets" / "2026" / "11" / "20261121T2040Z_212100-220300_254d1e725a.txt"
     if not f.exists():
         pytest.skip("arquivo (ramo dados) não disponível")
     texto = f.read_text(encoding="utf-8")
@@ -1102,7 +1102,7 @@ def test_arquivo_292100_janela_24_parte_a_regiao(eng, eng42):
     -os sem janela) e a região NO-GO parte-se em duas (notas diferentes), com as
     mesmas decisões e a mesma área. A causa é só a janela: com `20/23` (que a
     4.2 lê) ou sem janela, as regiões são iguais às da 4.2."""
-    f = RAIZ / "dados" / "gamets" / "2026" / "11" / "20261129T2053Z_292100-300300_bf59dba6b4.txt"
+    f = conftest.DADOS_TESTES / "gamets" / "2026" / "11" / "20261129T2053Z_292100-300300_bf59dba6b4.txt"
     if not f.exists():
         pytest.skip("arquivo (ramo dados) não disponível")
     texto = f.read_text(encoding="utf-8")
@@ -1130,7 +1130,7 @@ def test_arquivo_250300_secn2_janela_a_meio_da_linha(eng, eng42):
     com as janelas 03–06Z e 06–09Z (a 4.2 dava à 1.ª todo o período). A nota é
     informativa: as decisões nos 52 pontos são iguais às da 4.2."""
     nome = "20261125T0241Z_250300-250900_98469ed44c.txt"
-    f = RAIZ / "dados" / "gamets" / "2026" / "11" / nome
+    f = conftest.DADOS_TESTES / "gamets" / "2026" / "11" / nome
     if not f.exists():
         pytest.skip("arquivo (ramo dados) não disponível")
     texto = f.read_text(encoding="utf-8")

@@ -20,7 +20,7 @@ import conftest
 from conftest import build_gamet
 from test_v60 import _decisoes, _gamet, _ipma, _u02_com, U02
 
-DADOS = Path(__file__).resolve().parent.parent / "dados"
+DADOS = conftest.DADOS_TESTES
 GRAV = {"GO": 0, "GO COND.": 0.5, "MARGINAL": 1, "NO-GO": 2}
 
 # SIGMET real I01 de 17-nov-2026 (gelo severo FL120/210 no Minho)
