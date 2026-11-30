@@ -494,6 +494,7 @@ definir `FIR_POLYGON` — não entram na decisão.
 | VIS < 5000 m | MARGINAL (desde a 5.0; até à 4.9 < 3000 m) |
 | Base < 500 ft AGL | NO-GO (desde a 5.0; até à 4.9 < 300 ft) |
 | Base < 1000 ft AGL | MARGINAL (desde a 5.0; até à 4.9 < 500 ft) |
+| Base < 500 ft / < 1000 ft com **LCA** | igual à base geral: NO-GO / MARGINAL — **o LCA não atenua a base** (só a VIS tem a excepção LCA) |
 | TS ISOL | MARGINAL |
 | TS OCNL / FRQ / EMBD / ISOL_EMBD / GEN | NO-GO |
 | CB em SIG CLD, ISOL | MARGINAL (desde a 2.0) |
@@ -514,6 +515,15 @@ definir `FIR_POLYGON` — não entram na decisão.
 | SIGMET referido no GAMET que se sabe terminado (expirou / CNL) | não conta; aviso (desde a 3.2). Estado desconhecido → toda a área |
 | AIRMET em vigor (página do IPMA / arquivo) | as regras acima, na área do AIRMET, **sem margem**, estendida pelo MOV (desde a 4.0). Área/MOV ilegível → toda a FIR + aviso |
 | AIRMET em vigor com fenómeno ilegível | MARGINAL na área do AIRMET + aviso "AIRMET não interpretado" (desde a 4.0) |
+
+**Base LCA (nota, decisão do Duarte a 30-nov-2026; só documentação, a regra
+já era esta).** `LCA BKN 002-008/010HFT AGL` dá NO-GO como `BKN 002…`: a
+excepção LCA da tabela é só da visibilidade. O LCA não diz onde é — pode ser
+em cima da pista —, e nuvem a 100–200 ft em dia de nevoeiro é a situação em
+que um ultraleve fica apanhado. O motivo continua "BASE 200ft < 500ft" e o
+quadro mostra "(local)". Os agentes `piloto` levantavam isto como dúvida em
+quase todos os GAMETs com nuvem baixa (relatório W48, g.2): não é dúvida, é a
+regra.
 
 **Camada no motivo (4.7.1, pedido do Duarte a 4-nov-2026).** O motivo "TURB
 SEV …" / "ICE SEV …" / "MTW SEV|MOD …" mostra só as camadas dos eventos com
