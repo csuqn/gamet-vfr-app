@@ -48,16 +48,16 @@ def test_caso_da_captura(eng):
 
 
 def test_painel(eng):
+    # Desde a 7.4 (pedido do Duarte a 3-dez-2026) o painel já não desenha a
+    # tabela de horas: os motivos vão agrupados pelas janelas (test_v74.py).
+    # A tabela continua no PDF (tabela_alcance, testes acima).
     r, reg, notas = _zona(eng)
     h = eng.html_zona(1, reg, 50, r["regioes"], notas=notas, blocos=r["blocos"])
     t = _texto(h)
-    assert "Horas O que está previsto" in t
-    assert "21–24Z Base 200 ft · Visibilidade 3000 m já passou" in t
-    assert "00–03Z Base 200 ft · Visibilidade 3000 m agora" in t
+    assert "Horas O que está previsto" not in t
+    assert "21–24Z (já passou) e 00–03Z (agora)" in t
     assert "Base e visibilidade: só sobre terra (não sobre o mar)" in t
     assert "Alcance:" not in t
-    assert 'class="gv-agora"' in h and 'class="gv-passou"' in h
-    assert t.index("21–24Z") < t.index("00–03Z")
 
 
 def test_antes_de_comecar_e_sem_hora(eng):

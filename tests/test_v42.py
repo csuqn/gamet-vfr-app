@@ -450,7 +450,13 @@ def test_app_streamlit_mostra_a_linha(app_path):
     # 5.1: os cartões das regiões deram lugar ao painel da zona escolhida
     # (a do aeródromo preferido)
     zona = [m for m in md if 'class="gv-zona"' in m]
-    assert zona and alvo in zona[0]
+    # 7.4 (pedido do Duarte a 3-dez-2026): no painel da zona o resto do
+    # período é a caixa "Agora, até às …" com a decisão em destaque e o pior
+    # do período por baixo (ver test_v74.py)
+    fim = janela.split("–")[-1]
+    assert zona and f"Agora, até às {fim}</span>" in zona[0]
+    assert 'gv-chip gv-GO">GO<' in zona[0].split("gv-ag2")[0]
+    assert 'gv-chip gv-MARGINAL">MARGINAL<' in zona[0].split("gv-ag2")[1]
 
 
 def test_nicegui_mostra_a_linha():
