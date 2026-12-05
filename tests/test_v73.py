@@ -52,10 +52,11 @@ def test_painel(eng):
     # tabela de horas: os motivos vão agrupados pelas janelas (test_v74.py).
     # A tabela continua no PDF (tabela_alcance, testes acima).
     r, reg, notas = _zona(eng)
-    h = eng.html_zona(1, reg, 50, r["regioes"], notas=notas, blocos=r["blocos"])
+    tempo = {"tro": None, "agora": AGORA, "fim": r["fim"], "activo": True}
+    h = eng.html_zona(1, reg, 50, r["regioes"], notas=notas, blocos=r["blocos"], tempo=tempo)
     t = _texto(h)
     assert "Horas O que está previsto" not in t
-    assert "21–24Z (já passou) e 00–03Z (agora)" in t
+    assert "O QUE CONTA AGORA Base das nuvens · 21–24Z e 00–03Z 200 ft AGL" in t
     assert "Base e visibilidade: só sobre terra (não sobre o mar)" in t
     assert "Alcance:" not in t
 

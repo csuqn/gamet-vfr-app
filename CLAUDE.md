@@ -993,26 +993,41 @@ só "já passou". Decisões, motivos e `region["notas"]` iguais
 NiceGUI fica como estava. `test_v722.test_painel_da_zona` passa a verificar a
 tabela. Testes em `test_v73.py` (no arquivo, nenhuma nota se perde).
 
-**Painel da zona (7.4, pedido do Duarte a 3-dez-2026; só apresentação).**
+**Painel da zona (7.4, pedido do Duarte a 3/5-dez-2026; só apresentação).**
 Captura da Zona 3 às 12:37 (GAMET real 020900/021500): um NO-GO grande de uma
 janela 09–11Z que já tinha passado, o GO de agora numa linha pequena e a mesma
 informação três vezes (lista, tabela de horas, frase do pior caso) — "quero algo
-claro e simples". `html_zona` mostra em cima, quando o resto do período é menos
-severo, "Agora, até às 15Z" com a decisão do resto em destaque e "Pior do
-período (09–11Z, já passou)" com a decisão principal por baixo (`gv-agorabox`);
-os motivos vão agrupados pelas horas (`grupos_zona`: "Todo o período" primeiro,
-depois por ordem cronológica; "09–11Z · já passou" a cinzento, "terminou às
-11Z, ainda conta até às 12Z" dentro da margem), cada um uma vez. Um motivo só
-vai para um grupo de horas se **todos** os blocos desse fenómeno que tocam a
-zona têm janela e nenhum é `janela_ambigua` (`_janelas_do_motivo`); SIGMET,
-AIRMET ilegível, motivo desconhecido ou sem blocos → "Todo o período". Saem do
-painel a tabela de horas e a frase do pior caso (continuam no PDF, que fica
-como estava), e a linha `html_resto` (continua no veredicto e no aeródromo).
-**Só o painel** (escolha do Duarte): mapa, veredicto, quadro, PDF e NiceGUI
-iguais. `comparar_versoes.py` 7.3 → 7.4 (arquivo a 3-dez, com e sem
-`--indice`): 0/0. `test_v722.test_painel_da_zona` e `test_v73.test_painel`
+claro e simples"; das duas maquetas, o Duarte escolheu a **B (linha do tempo)**
+a 5-dez. `html_zona(…, tempo)` mostra: "Zona n · % da FIR · n aeródromos";
+em grande, **"AGORA ATÉ ÀS 15Z"** com a decisão do resto do período quando é
+menos severa (senão a da zona; fora da validade "PIOR DO PERÍODO"); a **linha
+do tempo** (`html_linha_tempo`) — uma barra do início ao fim da validade com a
+decisão de cada troço, o que já passou esbatido e um traço na hora actual —,
+com a nota "Cada janela conta até 1 h depois de acabar" e, quando a decisão de
+agora é mais branda, "No mapa a zona fica com o pior do período (NO-GO)"; depois
+**"O que conta agora"** e **"Já passou (09–11Z)"**, uma linha por fenómeno
+(`_linha_motivo`: nome · local · parte da zona · horas, valor em destaque,
+limite, etiqueta do nível); a precipitação e a base informativa (`gv-zinfo`), o
+"onde" e os aeródromos (a abrir). Os troços: `linha_do_tempo` corta o período
+no início e no fim (+ `_RESTO_MARGEM`) de cada janela útil e passa por
+`compute_dynamic_regions` os blocos em vigor em cada troço — o mesmo critério de
+`resto_do_periodo`: sem janela, `janela_ambigua`, janela fora da validade,
+SIGMET e AIRMET contam sempre; `linha_da_regiao(r, i)` dá a pior das regiões do
+troço que tocam a zona, **nunca acima da decisão da zona**, junta troços iguais
+e guarda o cálculo em `r["_linha_tempo"]` (uma vez por análise; o `st.fragment`
+reutiliza-o). `analisar_gamet` passa a devolver `n_blocos_gamet`. Os motivos
+agrupam-se por janelas (`grupos_zona`); um motivo só é dado como de certas horas
+se **todos** os blocos desse fenómeno que tocam a zona têm janela e nenhum é
+ambíguo (`_janelas_do_motivo`), senão "todo o período". Um fenómeno com janelas
+passadas e actuais fica em "O que conta agora" com o pior valor (conservador).
+Saem do painel a tabela de horas, a frase do pior caso e a linha `html_resto`
+(continuam no PDF / veredicto / aeródromo). **Só o painel** (escolha do
+Duarte): mapa, veredicto, quadro, PDF e NiceGUI iguais. `comparar_versoes.py`
+7.3 → 7.4 (arquivo a 5-dez, com e sem `--indice`): 0/0. Os testes do painel
+antigo (`test_v42`, `test_v51`, `test_v70`, `test_v72`, `test_v722`, `test_v73`)
 passam a esperar o painel novo. Testes em `test_v74.py` (no arquivo: cada
-motivo aparece uma vez e os grupos de horas são conservadores).
+motivo uma vez, grupos conservadores, o pior troço = a decisão da zona, troços
+de agora em diante nunca acima do resto do período, destaque = resto).
 
 **Resto do período (4.2, pedido do Duarte a 28-out-2026).** A janela `HH/HH`
 continua a **não** mudar a decisão principal: veredicto, cores e regiões são o
@@ -1067,7 +1082,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2967 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 14 do `test_v74.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2938 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+2974 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 21 do `test_v74.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2945 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1443,13 +1458,16 @@ python3 -m pytest
   painel, antes de começar e sem hora, sem blocos, LCA e parte da zona, AMSL e
   TS, AIRMET e relevo, ordem cronológica, escape, decisões e notas iguais, PDF;
   no arquivo nenhuma nota se perde
-- `tests/test_v74.py` — painel da zona (7.4): GAMET real 020900 às 10:00, 11:30
-  e 12:37 (caixa "Agora, até às 15Z" só quando o resto é menos severo, "Pior do
-  período (09–11Z, já passou)", grupos pelas horas, cada motivo uma vez, sem a
-  tabela nem a frase do pior caso); grupos conservadores (sem janela, mesmo
-  fenómeno com e sem janela, janela ambígua, SIGMET → "Todo o período");
-  ordem da noite; escape; GO COND.; no arquivo, cada motivo uma vez e todos os
-  blocos de um grupo de horas com essa janela
+- `tests/test_v74.py` — painel da zona (7.4): GAMET real 020900 às 10:00, 11:30,
+  12:37 e 16:00 ("AGORA ATÉ ÀS 15Z" com a decisão do resto, nota "No mapa…",
+  linha do tempo 09–12Z NO-GO / 12–15Z GO com o traço da hora, "O que conta
+  agora" / "Já passou", cada motivo uma vez, sem a tabela nem a frase do pior
+  caso; fora da validade "PIOR DO PERÍODO"); grupos conservadores (sem janela,
+  mesmo fenómeno com e sem janela, janela ambígua, SIGMET → todo o período);
+  linha do tempo (sem janelas, SIGMET e janela ambígua contam sempre, janela
+  futura); ordem da noite; escape; GO COND.; no arquivo, cada motivo uma vez,
+  grupos conservadores, pior troço = decisão da zona, troços de agora em diante
+  ≤ resto, destaque = resto
 - `tests/test_arquivo_congelado.py` — arquivo congelado: corte pelo carimbo do
   nome (fronteira, sem carimbo), cópia só até ao corte (gamets, sigmets,
   índice; o real intacto), sem arquivo, e os testes lêem exactamente a cópia

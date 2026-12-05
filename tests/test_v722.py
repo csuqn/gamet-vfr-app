@@ -101,13 +101,16 @@ def test_painel_da_zona(eng):
     r = eng.analisar_gamet(g, "manual", agora=_t(12, 11))
     reg = next(x for x in r["regioes"] if x["decision"] == "NO-GO")
     notas = eng.annotate_window_notes(reg.get("notas"), INI, _t(12, 11))
-    t = _texto(eng.html_zona(1, reg, 50, r["regioes"], notas=notas, blocos=r["blocos"]))
-    # Desde a 7.4 (pedido do Duarte a 3-dez-2026) o painel agrupa os motivos
-    # pelas horas (ver test_v74.py); às 12:11 a janela 09–12Z ainda conta no
-    # resto do período (margem de 1 h). A frase do pior caso saiu do painel
-    # (continua no PDF); as notas de annotate_window_notes continuam iguais.
-    assert "09–12Z · terminou às 12Z, ainda conta até às 13Z" in t
-    assert "Base das nuvens 200 ft AGL" in t
+    tempo = {"tro": None, "agora": _t(12, 11), "fim": r["fim"], "activo": True}
+    t = _texto(eng.html_zona(1, reg, 50, r["regioes"], notas=notas, blocos=r["blocos"],
+                             tempo=tempo))
+    # Desde a 7.4 (pedido do Duarte a 3/5-dez-2026) o painel tem a decisão de
+    # agora em destaque, a linha do tempo e "O que conta agora" / "Já passou"
+    # (ver test_v74.py); às 12:11 a janela 09–12Z ainda conta (margem de 1 h).
+    # A frase do pior caso saiu do painel (continua no PDF); as notas de
+    # annotate_window_notes continuam iguais.
+    assert "O QUE CONTA AGORA Base das nuvens · 09–12Z 200 ft AGL abaixo de 500 ft NO-GO" in t
+    assert "JÁ PASSOU" not in t
     assert "(não sobre o mar)" in t
     assert "pior caso de todo o período" not in t
 

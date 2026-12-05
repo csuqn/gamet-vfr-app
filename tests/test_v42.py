@@ -450,13 +450,13 @@ def test_app_streamlit_mostra_a_linha(app_path):
     # 5.1: os cartões das regiões deram lugar ao painel da zona escolhida
     # (a do aeródromo preferido)
     zona = [m for m in md if 'class="gv-zona"' in m]
-    # 7.4 (pedido do Duarte a 3-dez-2026): no painel da zona o resto do
-    # período é a caixa "Agora, até às …" com a decisão em destaque e o pior
-    # do período por baixo (ver test_v74.py)
+    # 7.4 (pedido do Duarte a 3-dez/5-dez-2026): no painel da zona a decisão
+    # de agora até ao fim aparece em destaque, com a linha do tempo, e a
+    # do mapa (o pior do período) numa nota (ver test_v74.py)
     fim = janela.split("–")[-1]
-    assert zona and f"Agora, até às {fim}</span>" in zona[0]
-    assert 'gv-chip gv-GO">GO<' in zona[0].split("gv-ag2")[0]
-    assert 'gv-chip gv-MARGINAL">MARGINAL<' in zona[0].split("gv-ag2")[1]
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", zona[0])) if zona else ""
+    assert f"AGORA ATÉ ÀS {fim} GO" in t
+    assert "No mapa a zona fica com o pior do período (MARGINAL)" in t
 
 
 def test_nicegui_mostra_a_linha():

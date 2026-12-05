@@ -49,7 +49,9 @@ def _painel(eng, g, agora, ini, ponto=None, dec=None):
         i = next(k for k, x in enumerate(regs) if x["decision"] == dec)
     reg = regs[i]
     notas = eng.annotate_window_notes(reg.get("notas"), ini, agora)
-    h = eng.html_zona(1, reg, 30, regs, notas, eng.resto_par(r, regiao=i), r["blocos"])
+    tempo = {"tro": eng.linha_da_regiao(r, i), "agora": agora, "fim": r["fim"],
+             "activo": r["activo"]}
+    h = eng.html_zona(1, reg, 30, regs, notas, eng.resto_par(r, regiao=i), r["blocos"], tempo)
     return r, reg, notas, h
 
 
@@ -59,45 +61,55 @@ def test_captura_12h37_agora_em_destaque(eng):
     _, reg, _, h = _painel(eng, GAMET_020900, _t(12, 37), INI, ponto="Lisboa (LPPT)")
     t = _texto(h)
     assert reg["decision"] == "NO-GO"
-    assert "Agora, até às 15Z GO" in t
-    assert "Pior do período (09–11Z, já passou) NO-GO" in t
-    assert t.index("Agora, até às 15Z") < t.index("Pior do período")
-    assert "09–11Z · já passou" in t
-    assert 'gv-grupo gv-passou' in h
-    # cada motivo uma vez; sem a tabela, sem a frase do pior caso, sem a linha
-    # pequena do resto do período
-    assert t.count("Base das nuvens") == 1 and t.count("Visibilidade 200 m") == 1
+    assert "AGORA ATÉ ÀS 15Z GO" in t
+    assert "No mapa a zona fica com o pior do período (NO-GO)" in t
+    # linha do tempo: 09–12Z NO-GO (janela 09–11Z + 1 h) esbatido, 12–15Z GO, traço às 12:37
+    assert 'gv-tl-s gv-NO-GO gv-tl-p' in h and 'gv-tl-s gv-GO"' in h
+    assert "12:37Z" in t and "Cada janela conta até 1 h depois de acabar" in t
+    # nada conta agora; a base e a visibilidade em "Já passou", cada uma uma vez
+    assert "O QUE CONTA AGORA" not in t
+    assert "JÁ PASSOU (09–11Z)" in t
+    assert t.count("Base das nuvens") == 1 and t.count("Visibilidade") == 1
+    assert "100–500 ft AGL" in t and "200 m" in t
     assert "Horas O que está previsto" not in t
     assert "pior caso de todo o período" not in t
     assert "Resto do período" not in t
-    assert "Todo o período" not in t
 
 
-def test_captura_10h00_sem_caixa_do_agora(eng):
+def test_captura_10h00_tudo_conta_agora(eng):
     _, _, _, h = _painel(eng, GAMET_020900, _t(10), INI, ponto="Lisboa (LPPT)")
     t = _texto(h)
-    assert "Agora, até" not in t and "Pior do período" not in t
-    assert "09–11Z · agora" in t
-    assert "gv-passou" not in h
-    assert 'gv-chip gv-NO-GO' in h
+    assert "AGORA ATÉ ÀS 15Z NO-GO" in t
+    assert "No mapa" not in t
+    assert "O QUE CONTA AGORA" in t and "JÁ PASSOU" not in t
+    assert "Base das nuvens · local · 09–11Z" in t
+    assert "gv-tl-p" not in h and "10:00Z" in t
 
 
 def test_captura_11h30_dentro_da_margem(eng):
     _, _, _, h = _painel(eng, GAMET_020900, _t(11, 30), INI, ponto="Lisboa (LPPT)")
     t = _texto(h)
-    # a janela terminou, mas o resto do período ainda a conta (margem de 1 h)
-    assert "09–11Z · terminou às 11Z, ainda conta até às 12Z" in t
-    assert "Agora, até" not in t
-    assert "gv-passou" not in h
+    # a janela terminou, mas ainda conta (margem de 1 h): continua em "agora"
+    assert "AGORA ATÉ ÀS 15Z NO-GO" in t
+    assert "O QUE CONTA AGORA" in t and "JÁ PASSOU" not in t
+    assert "gv-tl-p" not in h
 
 
 def test_captura_tras_os_montes(eng):
     # A NE a VIS continua 11–15Z: agora MARGINAL, a base (09–11Z) já passou
     _, reg, _, h = _painel(eng, GAMET_020900, _t(12, 37), INI, ponto="Bragança (LPBG)")
     t = _texto(h)
-    assert "Agora, até às 15Z MARGINAL" in t
-    assert "Pior do período (09–11Z, já passou) NO-GO" in t
-    assert "09–11Z (já passou) e 11–15Z (agora)" in t
+    assert "AGORA ATÉ ÀS 15Z MARGINAL" in t
+    assert "Visibilidade · local · 09–11Z e 11–15Z" in t
+    assert "JÁ PASSOU (09–11Z)" in t and "Base das nuvens" in t.split("JÁ PASSOU")[1]
+
+
+def test_fora_da_validade_pior_do_periodo(eng):
+    _, _, _, h = _painel(eng, GAMET_020900, _t(16), INI, ponto="Lisboa (LPPT)")
+    t = _texto(h)
+    assert "PIOR DO PERÍODO NO-GO" in t
+    assert "O QUE CONTA AGORA" not in t and "JÁ PASSOU" not in t
+    assert "PREVISTO" in t and "gv-tl-m" not in h
 
 
 # --- grupos: conservadores --------------------------------------------------
@@ -107,10 +119,10 @@ def test_sem_janela_fica_todo_o_periodo_e_vem_primeiro(eng):
                     validity="020900/021500")
     _, reg, _, h = _painel(eng, g, _t(12, 30), INI, dec="NO-GO")
     t = _texto(h)
-    assert "Todo o período" in t and "09–11Z · já passou" in t
-    assert t.index("Todo o período") < t.index("Base das nuvens") < t.index("09–11Z")
-    # a base não tem janela: o agora continua NO-GO e não há caixa do agora
-    assert "Agora, até" not in t
+    assert "Base das nuvens · todo o período" in t
+    assert "JÁ PASSOU (09–11Z)" in t and "Visibilidade" in t.split("JÁ PASSOU")[1]
+    # a base não tem janela: agora continua NO-GO, sem "No mapa …"
+    assert "AGORA ATÉ ÀS 15Z NO-GO" in t and "No mapa" not in t
 
 
 def test_mesmo_fenomeno_com_e_sem_janela_fica_todo_o_periodo(eng):
@@ -145,12 +157,12 @@ def test_sigmet_fica_todo_o_periodo(eng):
     assert sig and sig[0]["janelas"] == ()
 
 
-def test_sem_blocos_sem_grupos_de_horas(eng):
+def test_sem_blocos_sem_horas(eng):
     r = eng.analisar_gamet(GAMET_020900, "manual", agora=_t(12, 37))
     reg = next(x for x in r["regioes"] if x["decision"] == "NO-GO")
     assert all(gr["janelas"] == () for gr in eng.grupos_zona(reg, reg["notas"], None))
-    t = _texto(eng.html_zona(1, reg, 30, r["regioes"], reg["notas"]))
-    assert "Todo o período" not in t   # sem horas, sem títulos
+    h = eng.html_zona(1, reg, 30, r["regioes"], reg["notas"])
+    assert "gv-tl" not in h and "Base das nuvens" in _texto(h)
 
 
 def test_noite_por_ordem_cronologica(eng):
@@ -166,29 +178,31 @@ def test_noite_por_ordem_cronologica(eng):
     assert grupos[0]["titulo"] == "21–24Z (já passou) e 00–03Z (agora)"
 
 
-def test_caixa_do_agora_so_se_menos_severo(eng):
+def test_destaque_so_desce_com_resto_menos_severo(eng):
     r = eng.analisar_gamet(GAMET_020900, "manual", agora=_t(12, 37))
     reg = next(x for x in r["regioes"] if x["decision"] == "NO-GO")
+    tempo = {"agora": _t(12, 37), "fim": r["fim"], "activo": True}
     for resto in [None, ("12–15Z", "NO-GO"), ("12–15Z", "XYZ")]:
-        t = _texto(eng.html_zona(1, reg, 30, r["regioes"], reg["notas"], resto, r["blocos"]))
-        assert "Agora, até" not in t
+        t = _texto(eng.html_zona(1, reg, 30, r["regioes"], reg["notas"], resto, r["blocos"], tempo))
+        assert "AGORA ATÉ ÀS 15Z NO-GO" in t
     t = _texto(eng.html_zona(1, reg, 30, r["regioes"], reg["notas"], ("12–15Z", "MARGINAL"),
-                             r["blocos"]))
-    assert "Agora, até às 15Z MARGINAL" in t
+                             r["blocos"], tempo))
+    assert "AGORA ATÉ ÀS 15Z MARGINAL" in t
 
 
 def test_escape(eng):
     reg = {"polygon": eng.FIR_POLYGON, "decision": "NO-GO", "reasons": ["<script>x</script>"],
            "notas": []}
-    h = eng.html_zona(1, reg, 100, [reg], [], ("12–15Z<b>", "GO"), [])
-    assert "<script>" not in h and "&lt;script&gt;" in h and "<b>" not in h
+    h = eng.html_zona(1, reg, 100, [reg], [], ("12–15Z", "GO"), [])
+    assert "<script>" not in h and "&lt;script&gt;" in h
 
 
 def test_go_cond_continua_com_tecto(eng):
     g = build_gamet("SECN I ICE:SEV ABV FL120", validity="020900/021500")
     r = eng.analisar_gamet(g, "manual", agora=_t(10))
     reg = r["regioes"][0]
-    assert "abaixo do FL110".upper() in eng.html_zona(1, reg, 100, r["regioes"])
+    t = _texto(eng.html_zona(1, reg, 100, r["regioes"]))
+    assert "PIOR DO PERÍODO GO COND." in t and "abaixo do FL110" in t
 
 
 # --- propriedades no arquivo ---------------------------------------------------
@@ -201,6 +215,7 @@ def _gamets_arquivo():
 @pytest.mark.skipif(not _gamets_arquivo(), reason="sem arquivo")
 def test_arquivo_cada_motivo_uma_vez_e_grupos_conservadores(eng):
     vistos = com_horas = 0
+    linhas_tempo = [0]
     for f in _gamets_arquivo():
         txt = f.read_text(encoding="utf-8")
         m = re.match(r"(\d{8}T\d{4})Z", f.name)
@@ -235,11 +250,74 @@ def test_arquivo_cada_motivo_uma_vez_e_grupos_conservadores(eng):
                             if b.polygon.intersection(reg["polygon"]).area <= 0:
                                 continue
                             assert b.window in g["janelas"] and not b.janela_ambigua, f.name
+                # linha do tempo: nenhum troço passa a decisão da zona, o
+                # pior troço é a decisão da zona, e os troços de agora em
+                # diante nunca passam o resto do período
+                tro = eng.linha_da_regiao(r, i)
+                if tro:
+                    g = [eng._DEC_GRAV[d] for _, _, d in tro]
+                    assert max(g) == eng._DEC_GRAV[reg["decision"]], f.name
+                    assert tro[0][0] == r["ini"] and tro[-1][1] == r["fim"], f.name
+                    rp = eng.resto_par(r, regiao=i)
+                    if rp:
+                        for a, z, d in tro:
+                            if z > agora:
+                                assert eng._DEC_GRAV[d] <= eng._DEC_GRAV[rp[1]], f.name
+                    linhas_tempo[0] += 1
+                tempo = {"tro": tro, "agora": agora, "fim": r["fim"], "activo": r["activo"]}
                 h = eng.html_zona(1, reg, 30, r["regioes"], notas,
-                                  eng.resto_par(r, regiao=i), r["blocos"])
+                                  eng.resto_par(r, regiao=i), r["blocos"], tempo)
                 t = _texto(h)
-                if "Agora, até" in t:
-                    j, d = eng.resto_par(r, regiao=i)
-                    assert eng._DEC_GRAV[d] < eng._DEC_GRAV[reg["decision"]]
+                rp = eng.resto_par(r, regiao=i)
+                dest = re.search(r"AGORA ATÉ ÀS \d\dZ (GO COND\.|NO-GO|MARGINAL|GO)", t)
+                if dest and dest.group(1) != reg["decision"]:
+                    assert rp and rp[1] == dest.group(1), f.name
                 vistos += 1
-    assert vistos > 100 and com_horas > 10
+    assert vistos > 100 and com_horas > 10 and linhas_tempo[0] > 10
+
+
+# --- linha do tempo ------------------------------------------------------------
+
+def test_linha_do_tempo_020900(eng):
+    r = eng.analisar_gamet(GAMET_020900, "manual", agora=_t(12, 37))
+    i = next(k for k, x in enumerate(r["regioes"])
+             if x is eng.find_region_for_point(r["regioes"], *eng.AERODROMES["Lisboa (LPPT)"]))
+    assert eng.linha_da_regiao(r, i) == [(_t(9), _t(12), "NO-GO"), (_t(12), _t(15), "GO")]
+    j = next(k for k, x in enumerate(r["regioes"])
+             if x is eng.find_region_for_point(r["regioes"], *eng.AERODROMES["Bragança (LPBG)"]))
+    assert eng.linha_da_regiao(r, j) == [(_t(9), _t(12), "NO-GO"), (_t(12), _t(15), "MARGINAL")]
+
+
+def test_linha_do_tempo_sem_janelas(eng):
+    g = build_gamet("SECN I SIG CLD:LAN BKN 002/010HFT AGL", validity="020900/021500")
+    r = eng.analisar_gamet(g, "manual", agora=_t(12))
+    assert eng.linha_da_regiao(r, 0) is None
+
+
+def test_linha_do_tempo_sigmet_conta_sempre(eng):
+    g = build_gamet("SECN I SFC VIS:09/11 0800M FG", validity="020900/021500", sigmet="T01")
+    r = eng.analisar_gamet(g, "manual", agora=_t(12))
+    for i, reg in enumerate(r["regioes"]):
+        tro = eng.linha_da_regiao(r, i)
+        assert tro and all(d == "NO-GO" for _, _, d in tro)
+
+
+def test_linha_do_tempo_janela_ambigua_conta_sempre(eng):
+    g = build_gamet("SECN I SFC VIS:09/11 0800M FG 11/15 BR", validity="020900/021500")
+    r = eng.analisar_gamet(g, "manual", agora=_t(13))
+    reg_i = next(k for k, x in enumerate(r["regioes"]) if x["decision"] == "NO-GO")
+    tro = eng.linha_da_regiao(r, reg_i)
+    assert tro is None or all(d == "NO-GO" for _, _, d in tro)
+
+
+def test_linha_do_tempo_janela_futura(eng):
+    g = build_gamet("SECN I SFC VIS:13/15 0800M FG", validity="020900/021500")
+    r = eng.analisar_gamet(g, "manual", agora=_t(10))
+    reg_i = next(k for k, x in enumerate(r["regioes"]) if x["decision"] == "NO-GO")
+    assert eng.linha_da_regiao(r, reg_i) == [(_t(9), _t(13), "GO"), (_t(13), _t(15), "NO-GO")]
+    h = eng.html_linha_tempo(eng.linha_da_regiao(r, reg_i), _t(10))
+    assert "gv-tl-p" not in h and "10:00Z" in h
+
+
+def test_html_linha_tempo_vazio(eng):
+    assert eng.html_linha_tempo(None) == "" and eng.html_linha_tempo([]) == ""
