@@ -7403,13 +7403,13 @@ def zona_do_clique(tooltip, n_zonas):
     return z if 1 <= z <= n_zonas else None
 
 
-def mapa_zonas_html(regions, ordem, sel, aerodromo=None):
+def mapa_zonas_html(regions, ordem, sel, aerodromo=None, mudam=None):
     """(5.1/5.1.1) Página HTML do mapa Folium (`mapa_zonas`). Devolve a página
     completa (get_root().render()), com o mapa a 100% da altura do iframe — o
     _repr_html_ dos notebooks dá altura = 60% da largura e no telemóvel sobrava
     um grande espaço vazio por baixo do mapa (captura do Duarte, 18-nov-2026).
     Desde a 5.1.3 só se usa sem o streamlit-folium."""
-    return mapa_zonas(regions, ordem, sel, aerodromo).get_root().render()
+    return mapa_zonas(regions, ordem, sel, aerodromo, mudam).get_root().render()
 
 
 def _geoms_zona(region):
@@ -7418,18 +7418,44 @@ def _geoms_zona(region):
             if not g.is_empty and hasattr(g, "exterior") and g.exterior is not None]
 
 
-def _icone_zona(z, escolhida):
+def _icone_zona(z, escolhida, muda=False):
+    """Número da zona no mapa. (7.4.1) `muda`: a decisão da zona muda ao
+    longo do período — o número leva um relógio ⏱ ao lado."""
     import folium
+    relogio = ('<span style="position:absolute;left:24px;top:-6px;font-size:14px;'
+               'line-height:14px;background:#0E151C;border-radius:8px;padding:1px">⏱</span>'
+               if muda else "")
     return folium.DivIcon(
         icon_size=(28, 28), icon_anchor=(14, 14),
-        html=('<div style="width:26px;height:26px;border-radius:13px;'
+        html=('<div style="position:relative;width:26px;height:26px;border-radius:13px;'
               'background:#0E151C;border:2px solid '
               f'{"#FFFFFF" if escolhida else "#C9D3DC"};color:#E6EDF3;'
               'font:600 13px IBM Plex Mono,monospace;display:flex;'
-              f'align-items:center;justify-content:center">{z}</div>'))
+              f'align-items:center;justify-content:center">{z}{relogio}</div>'))
 
 
-def mapa_zonas(regions, ordem, sel, aerodromo=None):
+def zonas_que_mudam(r, agora=None):
+    """(7.4.1, pedido do Duarte a 5-dez-2026) Zonas cuja decisão muda ao
+    longo do período (a linha do tempo tem mais de uma decisão): {índice da
+    região: texto para o tooltip}. No mapa ficam com o contorno tracejado e um
+    ⏱ no número, para o piloto abrir o painel — a cor continua a ser o pior do
+    período. O texto diz a decisão de agora até ao fim, se for outra."""
+    saida = {}
+    for i, reg in enumerate(r.get("regioes") or []):
+        tro = linha_da_regiao(r, i)
+        if not tro or len({d for _, _, d in tro}) < 2:
+            continue
+        txt = "muda ao longo do período — vê o painel da zona"
+        rp = resto_par(r, regiao=i) if r.get("activo") else None
+        fim = r.get("fim")
+        if (rp and fim is not None and rp[1] in _DEC_GRAV and reg["decision"] in _DEC_GRAV
+                and _DEC_GRAV[rp[1]] < _DEC_GRAV[reg["decision"]]):
+            txt = f"agora até às {fim:%H}Z: {rp[1]} — vê o painel da zona"
+        saida[i] = txt
+    return saida
+
+
+def mapa_zonas(regions, ordem, sel, aerodromo=None, mudam=None):
     """(5.1) Mapa Folium: zonas coloridas pela decisão e numeradas, os 52
     pontos e o aeródromo preferido realçado; com `sel`, a camada da zona
     escolhida (`camada_zona`) por cima. Cada zona e o seu número têm o tooltip
@@ -7442,21 +7468,27 @@ def mapa_zonas(regions, ordem, sel, aerodromo=None):
     # (5.1.3) Sem o rectângulo de foco do browser à volta da zona tocada.
     fmap.get_root().header.add_child(folium.Element(
         "<style>.leaflet-interactive:focus{outline:none}</style>"))
+    mudam = mudam or {}
     for z, i in enumerate(ordem, 1):
         region = regions[i]
         color = _DEC_BARRA.get(region["decision"], "#888")
         geoms = _geoms_zona(region)
+        dica = f"Zona {z}: {region['decision']}"
+        if i in mudam:
+            dica += f" · {mudam[i]}"
         for g in geoms:
             folium.Polygon(
                 locations=_aneis_folium(g),
-                color=color, weight=1.5,
+                color="#E6EDF3" if i in mudam else color,
+                weight=2.5 if i in mudam else 1.5,
+                dash_array="6 5" if i in mudam else None,
                 fill=True, fill_color=color, fill_opacity=0.35,
-                tooltip=f"Zona {z}: {region['decision']}",
+                tooltip=dica,
             ).add_to(fmap)
         if geoms:
             p = max(geoms, key=lambda g: g.area).representative_point()
-            folium.Marker(location=[p.y, p.x], icon=_icone_zona(z, False),
-                          tooltip=f"Zona {z}: {region['decision']}").add_to(fmap)
+            folium.Marker(location=[p.y, p.x], icon=_icone_zona(z, False, i in mudam),
+                          tooltip=dica).add_to(fmap)
     for name, (lat, lon) in CITIES.items():
         folium.CircleMarker(location=[lat, lon], radius=3, color="#0E151C",
                             fill=True, fill_color="#0E151C", fill_opacity=0.9,
@@ -7468,11 +7500,11 @@ def mapa_zonas(regions, ordem, sel, aerodromo=None):
     x0, y0, x1, y1 = FIR_POLYGON.bounds
     fmap.fit_bounds([[y0, x0], [y1, x1]])
     if sel:
-        camada_zona(regions, ordem, sel).add_to(fmap)
+        camada_zona(regions, ordem, sel, mudam).add_to(fmap)
     return fmap
 
 
-def camada_zona(regions, ordem, sel):
+def camada_zona(regions, ordem, sel, mudam=None):
     """(5.1.4) Camada da zona escolhida: contorno branco (exterior e buracos;
     5.1.2) e o número com aro branco. Nada nela recebe toques (interactive=
     False): o toque passa para a zona por baixo. É desenhada depois de todas
@@ -7489,16 +7521,21 @@ def camada_zona(regions, ordem, sel):
                             interactive=False).add_to(fg)
     if geoms:
         p = max(geoms, key=lambda g: g.area).representative_point()
-        folium.Marker(location=[p.y, p.x], icon=_icone_zona(sel, True),
+        folium.Marker(location=[p.y, p.x],
+                      icon=_icone_zona(sel, True, ordem[sel - 1] in (mudam or {})),
                       interactive=False).add_to(fg)
     return fg
 
 
-def html_legenda_mapa():
+def html_legenda_mapa(muda=False):
     """(5.1.1, pedido do Duarte a 18-nov-2026) Legenda por baixo do mapa:
-    só as três cores da decisão, numa caixa pequena (como na maqueta)."""
+    só as três cores da decisão, numa caixa pequena (como na maqueta).
+    (7.4.1) Com `muda`, explica o tracejado e o ⏱ das zonas que mudam."""
     cor = "".join(f'<span><i style="background:{_DEC_BARRA[d]}"></i>{d}</span>'
                   for d in ("NO-GO", "MARGINAL", GO_COND, "GO"))
+    if muda:
+        cor += ('<span><i style="background:none;border:2px dashed #E6EDF3"></i>'
+                '⏱ muda durante o período: a cor é o pior; toca na zona</span>')
     return f'<div class="gv-legmapa" role="img" aria-label="Legenda: NO-GO, MARGINAL, GO COND., GO">{cor}</div>'
 
 
@@ -7670,21 +7707,22 @@ if st.session_state.get("_active_gamet_text"):
                     st.session_state["zona_sel"] = _z
         _sel = st.session_state.get("zona_sel") or _zona_ini
         _aer = selected_airport if _meu_ponto else None
+        _mudam = zonas_que_mudam(_r)
         if _FOLIUM_OK and _ST_FOLIUM_OK:
-            st_folium(mapa_zonas(dynamic_regions, _ordem, None, _aer), key=_chave_mapa,
-                      feature_group_to_add=camada_zona(dynamic_regions, _ordem, _sel),
+            st_folium(mapa_zonas(dynamic_regions, _ordem, None, _aer, _mudam), key=_chave_mapa,
+                      feature_group_to_add=camada_zona(dynamic_regions, _ordem, _sel, _mudam),
                       height=460, use_container_width=True,
                       returned_objects=["last_object_clicked_tooltip",
                                         "last_object_clicked_count"])
-            st.markdown(html_legenda_mapa(), unsafe_allow_html=True)
+            st.markdown(html_legenda_mapa(bool(_mudam)), unsafe_allow_html=True)
         elif _FOLIUM_OK:
-            _mapa_html = mapa_zonas_html(dynamic_regions, _ordem, _sel, _aer)
+            _mapa_html = mapa_zonas_html(dynamic_regions, _ordem, _sel, _aer, _mudam)
             # st.iframe substitui st.components.v1.html (descontinuado)
             if hasattr(st, "iframe"):
                 st.iframe(_mapa_html, height=460)
             else:
                 st.components.v1.html(_mapa_html, height=460)
-            st.markdown(html_legenda_mapa(), unsafe_allow_html=True)
+            st.markdown(html_legenda_mapa(bool(_mudam)), unsafe_allow_html=True)
         else:
             st.warning("Folium não instalado — mapa estático disponível no PDF.")
 

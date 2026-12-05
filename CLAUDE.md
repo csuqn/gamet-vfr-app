@@ -1036,6 +1036,18 @@ esquerda (`_DEC_BARRA`, `title` com o nível), para se continuar a ver qual
 fenómeno pesa mais (opção 2, escolhida pelo Duarte). Testes:
 `test_v74.test_741_linhas_com_filete_sem_etiqueta`; os testes do painel que
 liam a etiqueta no texto (`test_v51`, `test_v72`, `test_v722`) deixam de a ler.
+**Zonas que mudam marcadas no mapa** (também 7.4.1, pedido do Duarte a
+5-dez-2026: "o piloto vai ser distraído por um fenómeno que pode já não estar
+activo"; das duas opções, a 2 — "por agora"; pintar a zona com a cor de agora,
+mudando também o veredicto, fica para depois). `zonas_que_mudam(r)` dá as zonas
+cuja linha do tempo tem mais de uma decisão (nos dois sentidos: NO-GO → GO e
+GO → NO-GO). No mapa (`mapa_zonas(…, mudam)`, `camada_zona(…, mudam)`) ficam
+com o contorno branco tracejado e um ⏱ ao lado do número; o tooltip junta
+"agora até às 15Z: GO — vê o painel da zona" (só se a decisão de agora for
+mais branda) ou "muda ao longo do período — vê o painel da zona"
+(`zona_do_clique` continua a ler "Zona n:"); a legenda (`html_legenda_mapa(True)`)
+explica "⏱ muda durante o período: a cor é o pior; toca na zona". **A cor
+continua a ser o pior do período.** Testes: `test_v74.test_741_*`.
 
 **Resto do período (4.2, pedido do Duarte a 28-out-2026).** A janela `HH/HH`
 continua a **não** mudar a decisão principal: veredicto, cores e regiões são o
@@ -1090,7 +1102,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2975 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 22 do `test_v74.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2946 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+2981 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2952 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**

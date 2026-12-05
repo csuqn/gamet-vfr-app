@@ -334,3 +334,69 @@ def test_741_linhas_com_filete_sem_etiqueta(eng):
     assert f'border-left:4px solid {eng._DEC_BARRA["NO-GO"]}' in base and 'title="NO-GO"' in base
     assert f'border-left:4px solid {eng._DEC_BARRA["MARGINAL"]}' in vis and 'title="MARGINAL"' in vis
     assert '<span class="gv-zdec-d"' in h
+
+
+# --- 7.4.1: zonas que mudam ao longo do período, marcadas no mapa -------------
+
+def _ordem_r(eng, agora):
+    r = eng.analisar_gamet(GAMET_020900, "manual", agora=agora)
+    return r, r["regioes"], eng.zonas_ordem(r["regioes"])
+
+
+def test_741_zonas_que_mudam_020900(eng):
+    r, regs, ordem = _ordem_r(eng, _t(12, 37))
+    m = eng.zonas_que_mudam(r)
+    lis = regs.index(eng.find_region_for_point(regs, *eng.AERODROMES["Lisboa (LPPT)"]))
+    bra = regs.index(eng.find_region_for_point(regs, *eng.AERODROMES["Bragança (LPBG)"]))
+    assert m[lis] == "agora até às 15Z: GO — vê o painel da zona"
+    assert m[bra] == "agora até às 15Z: MARGINAL — vê o painel da zona"
+    # a zona sempre GO (sem janelas) não muda
+    assert all(regs[i]["decision"] != "GO" for i in m)
+
+
+def test_741_antes_de_acabar_a_janela_muda_mas_sem_agora(eng):
+    # às 10:00 a decisão ainda vai mudar (NO-GO → GO às 12Z): marcada, sem "agora"
+    r, regs, _ = _ordem_r(eng, _t(10))
+    m = eng.zonas_que_mudam(r)
+    lis = regs.index(eng.find_region_for_point(regs, *eng.AERODROMES["Lisboa (LPPT)"]))
+    assert m[lis] == "muda ao longo do período — vê o painel da zona"
+
+
+def test_741_sem_janelas_nada_muda(eng):
+    g = build_gamet("SECN I SIG CLD:LAN BKN 002/010HFT AGL", validity="020900/021500")
+    r = eng.analisar_gamet(g, "manual", agora=_t(12))
+    assert eng.zonas_que_mudam(r) == {}
+
+
+def test_741_mapa_marca_so_as_zonas_que_mudam(eng):
+    r, regs, ordem = _ordem_r(eng, _t(12, 37))
+    m = eng.zonas_que_mudam(r)
+    h = eng.mapa_zonas_html(regs, ordem, 1, "Lisboa (LPPT)", m)
+    relogio = "left:24px;top:-6px"     # o relógio ao lado do número
+    assert h.count(relogio) == len(m) + (1 if ordem[0] in m else 0)   # + o da zona escolhida
+    assert '"dashArray": "6 5"' in h
+    sem = eng.mapa_zonas_html(regs, ordem, 1, "Lisboa (LPPT)")
+    assert relogio not in sem and '"dashArray": "6 5"' not in sem
+    # a cor continua a ser a do pior do período
+    for z, i in enumerate(ordem, 1):
+        assert f"Zona {z}: {regs[i]['decision']}" in h
+    # o toque continua a escolher a zona com o tooltip novo
+    for z, i in enumerate(ordem, 1):
+        dica = f"Zona {z}: {regs[i]['decision']}" + (f" · {m[i]}" if i in m else "")
+        assert eng.zona_do_clique(dica, len(ordem)) == z
+
+
+def test_741_camada_da_zona_escolhida_com_relogio(eng):
+    import folium
+    r, regs, ordem = _ordem_r(eng, _t(12, 37))
+    m = eng.zonas_que_mudam(r)
+    z = next(z for z, i in enumerate(ordem, 1) if i in m)
+    fmap = folium.Map()
+    eng.camada_zona(regs, ordem, z, m).add_to(fmap)
+    assert "left:24px;top:-6px" in fmap.get_root().render()
+
+
+def test_741_legenda(eng):
+    assert "muda durante o período" not in eng.html_legenda_mapa()
+    t = _texto(eng.html_legenda_mapa(True))
+    assert "⏱ muda durante o período: a cor é o pior; toca na zona" in t
