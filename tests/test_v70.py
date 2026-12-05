@@ -414,7 +414,7 @@ def test_meu_aerodromo_e_zona_mostram_o_tecto(eng):
     r = eng.analisar_gamet(build_gamet("SECN I ICE: LCA MOD/SEV ABV FL120"), "manual")
     reg = r["regioes"][0]
     assert "GO COND. · abaixo do FL110" in eng.html_meu_aerodromo("Lisboa (LPPT)", 1, reg)
-    assert "ABAIXO DO FL110" in eng.html_zona(1, reg, 100, r["regioes"])
+    assert "abaixo do FL110" in eng.html_zona(1, reg, 100, r["regioes"])   # 7.4: por extenso
     assert "abaixo do FL110" in eng.html_aerodromo("Lisboa (LPPT)", reg)
 
 

@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.3"
+APP_VERSION = "7.4"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -105,6 +105,46 @@ h3 { font-size: 0.8rem !important; letter-spacing: 0.1em; text-transform: upperc
 .gv-horas tr.gv-passou td { color:#7D8E9E; }
 .gv-onde { color:#B7C4D0; font-size:13px; margin:4px 0; }
 .gv-pior { color:#8FA3B5; font-size:12px; }
+.gv-agorabox { margin:10px 0 2px; border:1px solid #2B3B4A; border-radius:10px; overflow:hidden; }
+.gv-agorabox > div { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; }
+.gv-ag1 { font-size:16px; font-weight:600; color:#E6EDF3; background:#1A2733; }
+.gv-ag2 { font-size:13px; color:#8FA3B5; border-top:1px solid #22303C; }
+.gv-ag2 .gv-chip { opacity:.75; transform:scale(.9); }
+.gv-grupo { margin-top:12px; }
+.gv-zcab { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.gv-zk { font-size:13px; color:#8FA3B5; }
+.gv-zdec { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:12px 0 2px; }
+.gv-zdec-r { font-size:13px; color:#8FA3B5; letter-spacing:.04em; }
+.gv-zdec-d { font-size:28px; font-weight:700; line-height:1.1; }
+.gv-zdec-n { font-size:13px; color:#9CD2FF; text-align:right; }
+.gv-tl { position:relative; margin:26px 0 4px; }
+.gv-tl-b { display:flex; height:28px; border-radius:6px; overflow:hidden; }
+.gv-tl-s { display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; }
+.gv-tl-s.gv-NO-GO { background:#5A2323; color:#FF8A80; }
+.gv-tl-s.gv-MARGINAL { background:#5A4A16; color:#FFD166; }
+.gv-tl-s.gv-GO-COND { background:#1E3A66; color:#9CC3FF; }
+.gv-tl-s.gv-GO { background:#17432A; color:#6EE7A0; }
+.gv-tl-s + .gv-tl-s { border-left:1px solid #0E1117; }
+.gv-tl-p { opacity:.45; }
+.gv-tl-m { position:absolute; top:-4px; bottom:-4px; width:2px; background:#FFFFFF; }
+.gv-tl-ml { position:absolute; top:-20px; font-size:11px; color:#FFFFFF; transform:translateX(-50%); white-space:nowrap; }
+.gv-tl-x { position:relative; height:16px; font-size:11px; color:#8FA3B5; margin:0 10px; }
+.gv-tl-x span { position:absolute; transform:translateX(-50%); }
+.gv-tl-n { font-size:12px; color:#8FA3B5; margin:4px 0 0; }
+.gv-ztit { font-size:12px; font-weight:600; letter-spacing:.06em; color:#9CD2FF; margin:16px 0 6px; }
+.gv-ztit-p { color:#7D8E9E; }
+.gv-zpassou { opacity:.5; }
+.gv-lin { display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:8px 10px; border-radius:8px; background:#1A2733; margin-bottom:6px; }
+.gv-lin-f { font-size:12px; color:#8FA3B5; }
+.gv-lin-v { font-size:16px; font-weight:600; color:#E6EDF3; }
+.gv-lin-l { font-size:12px; color:#8FA3B5; }
+.gv-lin .gv-chip { flex-shrink:0; }
+.gv-zinfo { font-size:13px; color:#B7C4D0; margin:6px 2px; }
+.gv-gtit { font-size:12px; font-weight:600; letter-spacing:.04em; color:#9CD2FF; text-transform:uppercase; }
+.gv-grupo .gv-mot { margin-top:6px; }
+.gv-grupo.gv-passou .gv-gtit { color:#7D8E9E; }
+.gv-grupo.gv-passou .gv-mot { color:#8FA3B5; }
 .gv-pt { flex-shrink:0; width:8px; height:8px; border-radius:2px; display:inline-block; }
 .gv-pts { margin-top:10px; font-size:13px; color:#C9D3DC; }
 .gv-pts summary { cursor:pointer; color:#9CD2FF; min-height:32px; display:flex; align-items:center; }
@@ -5771,6 +5811,79 @@ def resto_par(r, regiao=None, ponto=None):
     return (resto["janela"], dec) if dec else None
 
 
+# (7.4, proposta B escolhida pelo Duarte a 5-dez-2026) Linha do tempo da zona:
+# a decisão de cada troço do período, com o mesmo cálculo do resto do período
+# (`resto_do_periodo`): em cada troço contam os blocos sem janela, os de janela
+# ambígua ou fora da validade, os SIGMET/AIRMET e os de janela que toca o
+# troço — cada janela conta até 1 h depois de acabar (`_RESTO_MARGEM`). Só
+# apresentação: a decisão de cada troço nunca passa a da zona (a do período
+# todo, com mais blocos), e a cor do mapa continua a ser o pior do período.
+def _janela_util(b, ini, fim):
+    """(início, fim + margem) da janela do bloco, ou None se o bloco conta
+    em todo o período (sem janela, janela ambígua ou fora da validade)."""
+    if not getattr(b, "window", "") or getattr(b, "janela_ambigua", False):
+        return None
+    iv = janela_intervalo(b.window, ini)
+    if iv is None or not (ini <= iv[0] and iv[1] <= fim):
+        return None
+    return iv[0], min(iv[1] + _RESTO_MARGEM, fim)
+
+
+def linha_do_tempo(blocos_gamet, outros_blocos, ini, fim, regioes):
+    """Troços do período [{"ini", "fim", "regioes"}] (os blocos em vigor em
+    cada troço passam por `compute_dynamic_regions`), ou None se nenhum bloco
+    do GAMET tem janela útil. `regioes` (as principais) servem o troço em que
+    estão todos os blocos."""
+    if ini is None or fim is None:
+        return None
+    janelas = {id(b): _janela_util(b, ini, fim) for b in blocos_gamet}
+    if not any(janelas.values()):
+        return None
+    cortes = sorted({ini, fim} | {t for iv in janelas.values() if iv for t in iv
+                                  if ini < t < fim})
+    tro, cache = [], {}
+    for a, z in zip(cortes, cortes[1:]):
+        ativos = tuple(b for b in blocos_gamet
+                       if janelas[id(b)] is None
+                       or (janelas[id(b)][0] < z and a < janelas[id(b)][1]))
+        chave = frozenset(id(b) for b in ativos)
+        if tro and tro[-1]["chave"] == chave:
+            tro[-1]["fim"] = z
+            continue
+        if chave not in cache:
+            cache[chave] = (regioes if len(ativos) == len(blocos_gamet)
+                            else compute_dynamic_regions(list(ativos) + list(outros_blocos)))
+        tro.append({"ini": a, "fim": z, "regioes": cache[chave], "chave": chave})
+    return tro
+
+
+def linha_da_regiao(r, i):
+    """[(início, fim, decisão)] da zona de índice `i` do resultado de
+    analisar_gamet (calculado uma vez e guardado em `r`), ou None. Troços
+    seguidos com a mesma decisão juntam-se. A decisão de um troço é a pior das
+    regiões desse troço que tocam a zona, sem passar a decisão da zona."""
+    if "_linha_tempo" not in r:
+        blocos = r.get("blocos") or []
+        n_gam = r.get("n_blocos_gamet", len(blocos))
+        gam, outros = blocos[:n_gam], blocos[n_gam:]
+        r["_linha_tempo"] = linha_do_tempo(gam, outros, r.get("ini"), r.get("fim"),
+                                           r.get("regioes") or [])
+    tro = r["_linha_tempo"]
+    if not tro:
+        return None
+    reg = r["regioes"][i]
+    saida = []
+    for t in tro:
+        d = resto_da_regiao({"regioes": t["regioes"]}, reg) or reg["decision"]
+        if _DEC_GRAV.get(d, 3) > _DEC_GRAV.get(reg["decision"], 3):
+            d = reg["decision"]
+        if saida and saida[-1][2] == d:
+            saida[-1] = (saida[-1][0], t["fim"], d)
+        else:
+            saida.append((t["ini"], t["fim"], d))
+    return saida
+
+
 def avisos_relevo(relevo, blocos):
     """
     (7.1) Avisos das leituras de "MT ABV nnnHFT AMSL …" (`parse_gamet(…,
@@ -6058,6 +6171,7 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
     # (5.1.2) Os blocos que entraram nas regiões — só para o briefing dizer de
     # onde vem a base (LCA, AMSL convertida, sem referência); não decidem nada.
     r["blocos"] = blocks + sblocos + ablocos
+    r["n_blocos_gamet"] = len(blocks)
     return r
 
 
@@ -7008,38 +7122,245 @@ def html_alcance(region, notas, blocos=None):
     return out
 
 
-def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None):
-    """(5.1) Painel da zona escolhida: "Zona n", % da FIR, decisão, resto do
-    período, motivos por extenso, alcance e a lista de aeródromos (a abrir)."""
+# (7.4, pedido do Duarte a 3-dez-2026) Painel da zona "claro e simples":
+# captura da Zona 3 às 12:37 com um NO-GO grande de uma janela 09–11Z que já
+# tinha passado, o GO de agora numa linha pequena por cima, e a mesma coisa
+# três vezes (lista, tabela de horas e a frase do pior caso). Agora: o que
+# vale agora em destaque e o pior do período por baixo; os motivos agrupados
+# pelas horas (cada um uma vez). Só o painel: o mapa, o veredicto, o quadro e
+# o PDF ficam como estavam (escolha do Duarte). Decisões e motivos iguais.
+_LINHA_ROT = {"VIS": "VIS", "BASE": "BASE", "TS": "TS", "CB": "CB", "TURB": "TURB",
+              "ICE": "ICE", "MT_OBSC": "MT OBSC", "VA": "VA", "WSPD": "SFC WSPD",
+              "MTW": "MTW", "SIGWX": "SIGWX"}
+_MARGEM_RE = re.compile(r"só a deixa de contar a partir das (\d{2}Z)")
+
+
+def _estados_janelas(notas):
+    """{"09–11Z": "já passou" | "agora" | "ainda não começou" |
+    "terminou às 11Z, ainda conta até às 12Z" | ""} a partir das notas já
+    anotadas por `annotate_window_notes`."""
+    est = {}
+    for nota in notas or ():
+        m = _NOTA_RE.match(str(nota))
+        mj = re.match(r"(\d{2}–\d{2}Z)(?: — (.*))?$", m.group("resto")) if m else None
+        if not mj:
+            continue
+        txt = mj.group(2) or ""
+        if txt.startswith("já terminou"):
+            mm = _MARGEM_RE.search(txt)
+            fim = mj.group(1)[-3:]
+            txt = (f"terminou às {fim}, ainda conta até às {mm.group(1)}" if mm
+                   else "já passou")
+        elif txt.startswith("activo agora"):
+            txt = "agora"
+        elif txt.startswith("ainda não começou"):
+            txt = "ainda não começou"
+        else:
+            txt = ""
+        est.setdefault(mj.group(1), txt)
+    return est
+
+
+def _janelas_do_motivo(c, region, blocos):
+    """Janelas ("09–11Z", …) a que o motivo classificado `c` se limita na
+    zona, ou () se vale para todo o período. Conservador: () se não há
+    blocos, se o fenómeno não tem janela própria (SIGMET, AIRMET ilegível,
+    motivo desconhecido) ou se algum bloco dele que toca a zona não tem
+    janela ou tem janela ambígua (conta sempre no resto do período)."""
+    lab = _LINHA_ROT.get(c["linha"])
+    if not lab or not blocos:
+        return ()
+    rot = f'{c["origem"]} {lab}' if c.get("origem") else lab
+    poly = region["polygon"]
+    janelas = []
+    for b in blocos:
+        r = _PHENOM_LABEL.get(b.phenomenon, b.phenomenon)
+        if getattr(b, "origem", ""):
+            r = f"{b.origem} {r}"
+        if r != rot:
+            continue
+        inter = b.polygon.intersection(poly)
+        if inter.is_empty or inter.area <= 0:
+            continue
+        if not getattr(b, "window", "") or getattr(b, "janela_ambigua", False):
+            return ()
+        janelas.append(b.window)
+    return tuple(dict.fromkeys(janelas))
+
+
+def _ordem_cronologica(janelas):
+    h1s = [int(j[:2]) for j in janelas]
+    vira = any(h >= 18 for h in h1s) and any(h <= 6 for h in h1s)
+    return sorted(janelas, key=lambda j: int(j[:2]) + (24 if vira and int(j[:2]) < 12 else 0))
+
+
+def grupos_zona(region, notas=(), blocos=None):
+    """(7.4) Motivos da zona agrupados pelas horas: [{"janelas": (…),
+    "titulo": "09–11Z · já passou" | "Todo o período", "passou": bool,
+    "motivos": [motivo classificado, …]}]. "Todo o período" primeiro; depois
+    por ordem cronológica. Cada motivo aparece uma vez."""
     ib = info_base(region, blocos)
-    motivos = [_com_info_sigmet(_com_info_base(classificar_motivo(m), ib), blocos) for m in region.get("reasons") or []]
-    itens = "".join(
-        f'<li><span class="gv-pt" style="background:'
-        f'{_DEC_BARRA.get(c["nivel"] or region["decision"], "#9CD2FF")}"></span>'
-        f'{_e(motivo_legivel(c))}</li>' for c in motivos)
-    if not motivos:
-        itens = '<li>Sem fenómenos significativos.</li>'
+    est = _estados_janelas(notas)
+    grupos = {}
+    for m in region.get("reasons") or []:
+        c = _com_info_sigmet(_com_info_base(classificar_motivo(m), ib), blocos)
+        js = tuple(_ordem_cronologica(_janelas_do_motivo(c, region, blocos)))
+        grupos.setdefault(js, []).append(c)
+    saida = []
+    for js in sorted(grupos, key=lambda k: (bool(k), [int(j[:2]) for j in _ordem_cronologica(list(k))])):
+        if not js:
+            titulo, passou = "Todo o período", False
+        else:
+            estados = [est.get(j, "") for j in js]
+            if len(js) == 1:
+                titulo = js[0] + (f" · {estados[0]}" if estados[0] else "")
+            else:
+                titulo = _juntar([j + (f" ({e})" if e else "") for j, e in zip(js, estados)])
+            passou = all(e == "já passou" for e in estados)
+        saida.append({"janelas": js, "titulo": titulo, "passou": passou, "motivos": grupos[js]})
+    return saida
+
+
+def _li_motivo(c, decisao):
+    return (f'<li><span class="gv-pt" style="background:'
+            f'{_DEC_BARRA.get(c["nivel"] or decisao, "#9CD2FF")}"></span>'
+            f'{_e(motivo_legivel(c))}</li>')
+
+
+def _horas_txt(janelas):
+    return _juntar(list(janelas)) if janelas else "todo o período"
+
+
+def _linha_motivo(c, decisao, janelas, mostrar_horas=True):
+    """(7.4) Uma linha do painel: em cima, pequeno, o fenómeno, "local",
+    "parte da zona" e as horas; o valor em destaque; o limite pequeno; à
+    direita, a etiqueta com o nível."""
+    c2 = dict(c, parcial=False)
+    txt = motivo_legivel(c2, com_nivel=False)
+    rot = "" if c["linha"] == "OUTRO" else _QUADRO_ROTULO.get(c["linha"], "")
+    if rot and txt.startswith(rot + " "):
+        txt = txt[len(rot) + 1:]
+    elif rot and txt == rot:
+        txt = "previsto"
+    local = "(local)" in txt
+    txt = re.sub(r"\s*\(local\)", "", txt)
+    valor, _, limite = txt.partition(" — ")
+    cab = [x for x in (rot, "local" if local else "", "parte da zona" if c["parcial"] else "",
+                       _horas_txt(janelas) if mostrar_horas else "") if x]
+    nivel = c["nivel"] or decisao
+    return ('<div class="gv-lin">'
+            f'<div class="gv-lin-t"><div class="gv-lin-f">{_e(" · ".join(cab))}</div>'
+            f'<div class="gv-lin-v">{_e(valor)}</div>'
+            + (f'<div class="gv-lin-l">{_e(limite)}</div>' if limite else "")
+            + f'</div>{html_chip(nivel)}</div>')
+
+
+def html_linha_tempo(tro, agora=None):
+    """(7.4) Barra do período com a decisão de cada troço, o que já passou
+    esbatido e um traço na hora actual. `tro` = [(início, fim, decisão)]."""
+    if not tro:
+        return ""
+    t0, t1 = tro[0][0], tro[-1][1]
+    total = (t1 - t0).total_seconds()
+    if total <= 0:
+        return ""
+    seg = ""
+    for a, z, d in tro:
+        w = 100 * (z - a).total_seconds() / total
+        passou = agora is not None and z <= agora
+        seg += (f'<div class="gv-tl-s gv-{_classe_dec(d)}{" gv-tl-p" if passou else ""}" '
+                f'style="width:{w:.2f}%" title="{_e(f"{a:%H}–{z:%H}Z: {d}")}">'
+                f'{_e(d) if w >= 18 else ""}</div>')
+    marca = ""
+    if agora is not None and t0 <= agora < t1:
+        x = 100 * (agora - t0).total_seconds() / total
+        marca = (f'<div class="gv-tl-m" style="left:{x:.2f}%"></div>'
+                 f'<div class="gv-tl-ml" style="left:{x:.2f}%">{agora:%H:%M}Z</div>')
+    horas = [tro[0][0]] + [z for _, z, _ in tro]
+    eixo = "".join(
+        f'<span style="left:{100 * (h - t0).total_seconds() / total:.2f}%">{h:%H}Z</span>'
+        for h in horas)
+    return (f'<div class="gv-tl"><div class="gv-tl-b">{seg}</div>{marca}</div>'
+            f'<div class="gv-tl-x">{eixo}</div>')
+
+
+def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=None):
+    """(5.1) Painel da zona escolhida. (7.4, proposta B do Duarte) Em cima, a
+    decisão de agora até ao fim da validade, em grande; por baixo, a linha do
+    tempo (`tempo` = {"tro": linha_da_regiao, "agora", "fim", "activo"});
+    depois "O que conta agora" e "Já passou", uma linha por fenómeno; o "onde"
+    (superfície, relevo) e a lista de aeródromos (a abrir). A decisão da zona
+    no mapa continua a ser o pior de todo o período."""
+    dec = region["decision"]
+    tempo = tempo or {}
+    agora = tempo.get("agora") if tempo.get("activo") else None
+    fim = tempo.get("fim")
+    grupos = grupos_zona(region, notas, blocos)
+    pontos = _pontos_da_regiao(regions, region)
+
+    # Decisão em destaque
+    dec_ag, rot_ag = dec, "PIOR DO PERÍODO"
+    if agora is not None and fim is not None:
+        rot_ag = f"AGORA ATÉ ÀS {fim:%H}Z"
+        if (resto and resto[1] in _DEC_GRAV and dec in _DEC_GRAV
+                and _DEC_GRAV[resto[1]] < _DEC_GRAV[dec]):
+            dec_ag = resto[1]
+    cor = _DEC_FUNDO.get(dec_ag, ("", "", "#E6EDF3"))[2]
+    tecto = _txt_tecto(region) if dec_ag == dec else ""
+    topo = ('<div class="gv-zcab"><span class="gv-znome">Zona ' + _e(n) + '</span>'
+            f'<span class="gv-zk">{pct:.0f}% da FIR · {len(pontos)} '
+            f'{"aeródromo" if len(pontos) == 1 else "aeródromos e pistas"}</span></div>'
+            f'<div class="gv-zdec"><span class="gv-zdec-r">{_e(rot_ag)}</span>'
+            f'<span class="gv-zdec-d" style="color:{cor}">{_e(dec_ag)}</span></div>')
+    if tecto:
+        topo += f'<div class="gv-zdec-n">{_e(tecto.strip(" ·"))}</div>'
+
+    # Linha do tempo (só se a zona tem fenómenos com horas)
+    com_horas = any(g["janelas"] for g in grupos)
+    barra = ""
+    if com_horas and tempo.get("tro"):
+        barra = html_linha_tempo(tempo["tro"], agora)
+        nota = "Cada janela conta até 1 h depois de acabar."
+        if dec_ag != dec:
+            nota += f" No mapa a zona fica com o pior do período ({dec})."
+        barra += f'<p class="gv-tl-n">{_e(nota)}</p>'
+    elif dec_ag != dec:
+        barra = f'<p class="gv-tl-n">{_e(f"No mapa a zona fica com o pior do período ({dec}).")}</p>'
+
+    # Fenómenos: o que conta agora e o que já passou
+    agora_l, passou_l, passou_j = [], [], []
+    for g in grupos:
+        for c in g["motivos"]:
+            if g["passou"] and agora is not None:
+                passou_l.append(_linha_motivo(c, dec, g["janelas"], mostrar_horas=False))
+                passou_j.extend(g["janelas"])
+            else:
+                agora_l.append(_linha_motivo(c, dec, g["janelas"], mostrar_horas=com_horas))
+    info = []
     bi = base_informativa(region, blocos)
     if bi:
-        itens += (f'<li class="gv-precip"><span class="gv-pt" style="background:'
-                  f'{_QUADRO_COR["INFO"][0]}"></span>{_e(motivo_legivel(bi, com_nivel=False))}'
-                  ' — informativo, não entra na decisão</li>')
+        info.append(motivo_legivel(bi, com_nivel=False) + " — informativo, não entra na decisão")
     ip = info_precip(region, blocos)
     if ip:
-        itens += (f'<li class="gv-precip"><span class="gv-pt" style="background:'
-                  f'{_QUADRO_COR["INFO"][0]}"></span>{_e(precip_legivel(ip))}</li>')
-    alc = html_alcance(region, notas, blocos)
-    pontos = _pontos_da_regiao(regions, region)
-    lista = (f'<details class="gv-pts"><summary>{len(pontos)} aeródromos e pistas</summary>'
+        info.append(precip_legivel(ip))
+    corpo = ""
+    if agora_l or not passou_l:
+        tit = "O QUE CONTA AGORA" if agora is not None else ("PREVISTO" if com_horas else "")
+        if tit:
+            corpo += f'<div class="gv-ztit">{_e(tit)}</div>'
+        corpo += "".join(agora_l) if agora_l else \
+            '<div class="gv-lin"><div class="gv-lin-t"><div class="gv-lin-v">Sem fenómenos significativos.</div></div></div>'
+    if info:
+        corpo += "".join(f'<p class="gv-zinfo">{_e(x)}</p>' for x in info)
+    if passou_l:
+        corpo += (f'<div class="gv-ztit gv-ztit-p">JÁ PASSOU ({_e(_juntar(list(dict.fromkeys(passou_j))))})</div>'
+                  f'<div class="gv-zpassou">{"".join(passou_l)}</div>')
+    _, onde, _ = tabela_alcance(region, notas, blocos)
+    corpo += "".join(f'<p class="gv-onde">{_e(o)}</p>' for o in onde)
+    lista = (f'<details class="gv-pts"><summary>Ver os {len(pontos)} aeródromos e pistas</summary>'
              f'<p>{_e(", ".join(pontos))}</p></details>' if pontos
              else '<p class="gv-k" style="margin:6px 0 0">SEM AERÓDROMOS NESTA ZONA</p>')
-    return (
-        '<div class="gv-zona">'
-        '<div class="gv-rtop" style="padding:0"><div style="display:flex;flex-direction:column;gap:2px">'
-        f'<span class="gv-znome">Zona {n}</span><span class="gv-k">{pct:.0f}% DA FIR'
-        f'{_e(_txt_tecto(region).upper())}</span>'
-        f'{html_resto(resto, region["decision"])}</div>{html_chip(region["decision"])}</div>'
-        f'<ul class="gv-mot">{itens}</ul>{alc}{lista}</div>')
+    return f'<div class="gv-zona">{topo}{barra}{corpo}{lista}</div>'
 
 
 def html_meu_aerodromo(nome, n_zona, region, resto=None):
@@ -7371,7 +7692,9 @@ if st.session_state.get("_active_gamet_text"):
         _reg_sel = dynamic_regions[_i_sel]
         st.markdown(html_zona(_sel, _reg_sel, 100 * _reg_sel["polygon"].area / FIR_POLYGON.area,
                               dynamic_regions, annotate_window_notes(_reg_sel.get("notas"), start_dt),
-                              resto_par(_r, regiao=_i_sel), _r.get("blocos")),
+                              resto_par(_r, regiao=_i_sel), _r.get("blocos"),
+                              {"tro": linha_da_regiao(_r, _i_sel), "agora": _agora,
+                               "fim": _r.get("fim"), "activo": _r.get("activo")}),
                     unsafe_allow_html=True)
         st.subheader("Porquê · por fenómeno e zona")
         st.markdown(html_quadro(dynamic_regions, _ordem, _sel, wind_data, _r.get("blocos")),

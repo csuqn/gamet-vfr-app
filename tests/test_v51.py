@@ -173,8 +173,9 @@ def test_gamet_real_180900(eng):
     assert eng.porque_veredicto(regs).startswith("Base das nuvens 200 ft AGL — abaixo de 500 ft")
     ordem = eng.zonas_ordem(regs)
     h = _texto(eng.html_zona(1, regs[ordem[0]], 65, regs))
-    assert h.startswith("Zona 1") and "Base das nuvens 200 ft AGL — abaixo de 500 ft → NO-GO" in h
-    assert "Visibilidade 800 m (local) — abaixo de 1500 m → MARGINAL" in h
+    # 7.4: uma linha por fenómeno — nome (e "local"), valor, limite, nível
+    assert h.startswith("Zona 1") and "Base das nuvens 200 ft AGL abaixo de 500 ft NO-GO" in h
+    assert "Visibilidade · local 800 m abaixo de 1500 m MARGINAL" in h
     assert "aeródromos e pistas" in h
     lisboa = "Lisboa (LPPT)"
     reg = eng.find_region_for_point(regs, *eng.AERODROMES[lisboa])
@@ -256,12 +257,12 @@ def test_app_ordem_e_zona_do_aerodromo(app_path, eng):
     zona = next(m for m in md if 'class="gv-zona"' in m)
     n = at.session_state["zona_sel"]
     assert f"ZONA {n}" in meu and f"Zona {n}" in zona and "Faro (LPFR): NO-GO" in meu
-    assert "Base das nuvens 400 ft AGL — abaixo de 500 ft → NO-GO" in _texto(zona)
+    assert "Base das nuvens 400 ft AGL abaixo de 500 ft NO-GO" in _texto(zona)
     # Escolher a zona 1 (norte): o painel muda
     at.session_state["zona_sel"] = 1
     at.run()
     zona = next(m.value for m in at.markdown if 'class="gv-zona"' in m.value)
-    assert "Zona 1" in zona and "Visibilidade 800 m — abaixo de 1500 m → NO-GO" in _texto(zona)
+    assert "Zona 1" in zona and "Visibilidade 800 m abaixo de 1500 m NO-GO" in _texto(zona)
 
 
 def test_app_avisos_em_a_ter_em_conta(app_path):
@@ -442,8 +443,8 @@ def test_zona_diz_o_que_o_sigmet_avisa(eng):
             "a intensificar")
     ordem = eng.zonas_ordem(regs)
     z = next(n for n, i in enumerate(ordem, 1) if regs[i] in com)
-    h = eng.html_zona(z, regs[ordem[z - 1]], 30.0, regs, (), None, r["blocos"])
-    assert f"SIGMET U01 — {desc}" in eng.html.unescape(h)
+    h = _texto(eng.html_zona(z, regs[ordem[z - 1]], 30.0, regs, (), None, r["blocos"]))
+    assert f"SIGMET U01 {desc}" in h      # 7.4: o identificador e, por baixo, o que avisa
     assert desc in eng.porque_veredicto(regs, r["blocos"])
     q = eng.html.unescape(eng.html_quadro(regs, ordem, z, None, r["blocos"]))
     assert "U01 SEV TURB" in q
@@ -455,8 +456,8 @@ def test_zona_diz_o_que_o_sigmet_avisa(eng):
     assert com
     ordem = eng.zonas_ordem(regs)
     z = next(n for n, i in enumerate(ordem, 1) if regs[i] in com)
-    h = eng.html.unescape(eng.html_zona(z, regs[ordem[z - 1]], 30.0, regs, (), None, r["blocos"]))
-    assert ("SIGMET U01 — turbulência severa prevista, FL220–FL430, desloca-se para E a 40 kt, "
+    h = _texto(eng.html_zona(z, regs[ordem[z - 1]], 30.0, regs, (), None, r["blocos"]))
+    assert ("SIGMET U01 turbulência severa prevista, FL220–FL430, desloca-se para E a 40 kt, "
             "a intensificar — acima dos níveis VFR") in h
 
 
