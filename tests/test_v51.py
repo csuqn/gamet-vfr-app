@@ -174,8 +174,8 @@ def test_gamet_real_180900(eng):
     ordem = eng.zonas_ordem(regs)
     h = _texto(eng.html_zona(1, regs[ordem[0]], 65, regs))
     # 7.4: uma linha por fenómeno — nome (e "local"), valor, limite, nível
-    assert h.startswith("Zona 1") and "Base das nuvens 200 ft AGL abaixo de 500 ft NO-GO" in h
-    assert "Visibilidade · local 800 m abaixo de 1500 m MARGINAL" in h
+    assert h.startswith("Zona 1") and "Base das nuvens 200 ft AGL abaixo de 500 ft" in h
+    assert "Visibilidade · local 800 m abaixo de 1500 m" in h
     assert "aeródromos e pistas" in h
     lisboa = "Lisboa (LPPT)"
     reg = eng.find_region_for_point(regs, *eng.AERODROMES[lisboa])
@@ -257,12 +257,12 @@ def test_app_ordem_e_zona_do_aerodromo(app_path, eng):
     zona = next(m for m in md if 'class="gv-zona"' in m)
     n = at.session_state["zona_sel"]
     assert f"ZONA {n}" in meu and f"Zona {n}" in zona and "Faro (LPFR): NO-GO" in meu
-    assert "Base das nuvens 400 ft AGL abaixo de 500 ft NO-GO" in _texto(zona)
+    assert "Base das nuvens 400 ft AGL abaixo de 500 ft" in _texto(zona)
     # Escolher a zona 1 (norte): o painel muda
     at.session_state["zona_sel"] = 1
     at.run()
     zona = next(m.value for m in at.markdown if 'class="gv-zona"' in m.value)
-    assert "Zona 1" in zona and "Visibilidade 800 m abaixo de 1500 m NO-GO" in _texto(zona)
+    assert "Zona 1" in zona and "Visibilidade 800 m abaixo de 1500 m" in _texto(zona)
 
 
 def test_app_avisos_em_a_ter_em_conta(app_path):

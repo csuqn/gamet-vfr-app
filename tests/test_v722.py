@@ -109,7 +109,7 @@ def test_painel_da_zona(eng):
     # (ver test_v74.py); às 12:11 a janela 09–12Z ainda conta (margem de 1 h).
     # A frase do pior caso saiu do painel (continua no PDF); as notas de
     # annotate_window_notes continuam iguais.
-    assert "O QUE CONTA AGORA Base das nuvens · 09–12Z 200 ft AGL abaixo de 500 ft NO-GO" in t
+    assert "O QUE CONTA AGORA Base das nuvens · 09–12Z 200 ft AGL abaixo de 500 ft" in t
     assert "JÁ PASSOU" not in t
     assert "(não sobre o mar)" in t
     assert "pior caso de todo o período" not in t

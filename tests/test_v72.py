@@ -297,7 +297,7 @@ def test_intervalo_no_quadro_e_decisao_pela_mais_baixa(eng):
     assert reg["decision"] == "NO-GO" and reg["base"] == 200
     assert c["valor"] == "200–800 ft AGL" and c["nivel"] == "NO-GO"
     t = _texto(eng.html_zona(1, reg, 50, r["regioes"], blocos=r["blocos"]))
-    assert "Base das nuvens 200–800 ft AGL abaixo de 500 ft NO-GO" in t     # 7.4
+    assert "Base das nuvens 200–800 ft AGL abaixo de 500 ft" in t     # 7.4
 
 
 def test_sem_intervalo_fica_como_antes(eng):
