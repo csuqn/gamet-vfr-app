@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.4"
+APP_VERSION = "7.4.1"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -7233,8 +7233,7 @@ def _horas_txt(janelas):
 
 def _linha_motivo(c, decisao, janelas, mostrar_horas=True):
     """(7.4) Uma linha do painel: em cima, pequeno, o fenómeno, "local",
-    "parte da zona" e as horas; o valor em destaque; o limite pequeno; à
-    direita, a etiqueta com o nível."""
+    "parte da zona" e as horas; o valor em destaque; o limite pequeno."""
     c2 = dict(c, parcial=False)
     txt = motivo_legivel(c2, com_nivel=False)
     rot = "" if c["linha"] == "OUTRO" else _QUADRO_ROTULO.get(c["linha"], "")
@@ -7247,12 +7246,16 @@ def _linha_motivo(c, decisao, janelas, mostrar_horas=True):
     valor, _, limite = txt.partition(" — ")
     cab = [x for x in (rot, "local" if local else "", "parte da zona" if c["parcial"] else "",
                        _horas_txt(janelas) if mostrar_horas else "") if x]
+    # (7.4.1, pedido do Duarte a 5-dez-2026) sem a etiqueta do nível em cada
+    # linha: um filete de cor à esquerda diz o nível que o fenómeno causa
+    # (vermelho NO-GO, amarelo MARGINAL…), para se ver qual pesa mais
     nivel = c["nivel"] or decisao
-    return ('<div class="gv-lin">'
+    cor = _DEC_BARRA.get(nivel, "#5B6B7A")
+    return (f'<div class="gv-lin" style="border-left:4px solid {cor}" title="{_e(nivel)}">'
             f'<div class="gv-lin-t"><div class="gv-lin-f">{_e(" · ".join(cab))}</div>'
             f'<div class="gv-lin-v">{_e(valor)}</div>'
             + (f'<div class="gv-lin-l">{_e(limite)}</div>' if limite else "")
-            + f'</div>{html_chip(nivel)}</div>')
+            + '</div></div>')
 
 
 def html_linha_tempo(tro, agora=None):

@@ -321,3 +321,16 @@ def test_linha_do_tempo_janela_futura(eng):
 
 def test_html_linha_tempo_vazio(eng):
     assert eng.html_linha_tempo(None) == "" and eng.html_linha_tempo([]) == ""
+
+
+def test_741_linhas_com_filete_sem_etiqueta(eng):
+    # 7.4.1 (pedido do Duarte a 5-dez-2026): cada linha de fenómeno sem a
+    # etiqueta NO-GO/MARGINAL, com um filete da cor do nível à esquerda
+    _, _, _, h = _painel(eng, GAMET_020900, _t(10), INI, ponto="Bragança (LPBG)")
+    linhas = re.findall(r'<div class="gv-lin"[^>]*>.*?</div></div>', h)
+    assert len(linhas) == 2 and all("gv-chip" not in x for x in linhas)
+    base = next(x for x in linhas if "Base das nuvens" in x)
+    vis = next(x for x in linhas if "Visibilidade" in x)
+    assert f'border-left:4px solid {eng._DEC_BARRA["NO-GO"]}' in base and 'title="NO-GO"' in base
+    assert f'border-left:4px solid {eng._DEC_BARRA["MARGINAL"]}' in vis and 'title="MARGINAL"' in vis
+    assert '<span class="gv-zdec-d"' in h
