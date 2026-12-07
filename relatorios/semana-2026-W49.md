@@ -147,7 +147,7 @@ Contagem pelo dia da recolha:
 - 5-dez: tirar a etiqueta NO-GO/MARGINAL das linhas do painel, com um filete de cor no lugar dela (opção 2). As zonas que mudam ficam marcadas no mapa com ⏱, e a cor continua a ser o pior do período (7.4.1, #80). Pintar a zona com a cor de agora, mudando também o veredicto, fica para depois.
 
 **Já depois da semana:**
-- 7-dez: janela `9/11` (GAMET 060900): é erro do IPMA e fica como está, sem mudar a app.
+- 7-dez: janela `9/11` (GAMET 060900): é erro do IPMA e fica como está, sem mudar a app. Se voltar a aparecer, a tarefa diária avisa-te e abre um PR (sem merge automático).
 
 **Pendentes:**
 - 3-dez: «Resto do período» quando uma subentrada não foi interpretada (GAMET 020900; ver g.2).
