@@ -65,7 +65,7 @@ Contagem pelo dia da recolha:
 | Data | GAMET | Texto | O que a app faz | Estado |
 |---|---|---|---|---|
 | 3-dez | 020900/021500 | `SIG CLD:09/11 N OF N3800 LCA BKN 001-005/010HFT AGL 11/15 N OF N4100 AND E OF W00730 LCA 0100-5000M FG/BR` (a linha da VIS copiada para o SIG CLD, sem nuvem) | Decisão principal certa: NO-GO pela base das 09–11Z. Mostra "Campo não interpretado", como deve. Às 12:30Z, o «Resto 12–15Z» do NE (LPBG, LPCH, LPMI, LPMU) dá MARGINAL só pela VIS, e a base das 11–15Z ficou por ler. O piloto dava NO-GO. | Pergunta tua desde 3-dez (regra nova; sem PR) |
-| 6-dez | 060900/061500 | `SFC VIS:9/11 S OF N4000 …` e `SIG CLD:9/11 S OF N4000 …` (janela com um só algarismo; também no CLD da Secção II) | Áreas e valores certos e 52/52 com o piloto. O `9/11` não é janela: a subentrada do sul conta todo o período e não há «Resto do período». É mais severo depois das 12Z. Mostra um aviso "Campo não interpretado" falso. | Pergunta nova (diário de 7-dez; sem PR) |
+| 6-dez | 060900/061500 | `SFC VIS:9/11 S OF N4000 …` e `SIG CLD:9/11 S OF N4000 …` (janela com um só algarismo; também no CLD da Secção II) | Áreas e valores certos e 52/52 com o piloto. O `9/11` não é janela: a subentrada do sul conta todo o período e não há «Resto do período». É mais severo depois das 12Z. Mostra um aviso "Campo não interpretado" falso. | Fica como está: erro do IPMA (decisão do Duarte, 7-dez) |
 
 **Outros formatos da semana, todos lidos como o piloto:**
 - janela `09/11` antes de `BTN …` a abrir uma subentrada (050900);
@@ -146,7 +146,9 @@ Contagem pelo dia da recolha:
 - 3 a 5-dez: painel da zona "claro e simples". Das duas maquetas escolheste a **B (linha do tempo)** (7.4, #79).
 - 5-dez: tirar a etiqueta NO-GO/MARGINAL das linhas do painel, com um filete de cor no lugar dela (opção 2). As zonas que mudam ficam marcadas no mapa com ⏱, e a cor continua a ser o pior do período (7.4.1, #80). Pintar a zona com a cor de agora, mudando também o veredicto, fica para depois.
 
+**Já depois da semana:**
+- 7-dez: janela `9/11` (GAMET 060900): é erro do IPMA e fica como está, sem mudar a app.
+
 **Pendentes:**
 - 3-dez: «Resto do período» quando uma subentrada não foi interpretada (GAMET 020900; ver g.2).
-- 7-dez: ler a janela `9/11` como `09/11`? (GAMET 060900; ver g.2)
 - Pintar a zona com a cor de agora (adiado por ti a 5-dez).
