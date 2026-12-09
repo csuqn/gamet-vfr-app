@@ -1560,6 +1560,13 @@
    "inicio": "2026-12-09T15:00Z",
    "fim": "2026-12-09T21:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/12/20261209T2048Z_092100-100300_a48ddbdc5c.txt",
+   "recolhido": "2026-12-09T20:48Z",
+   "inicio": "2026-12-09T21:00Z",
+   "fim": "2026-12-10T03:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
