@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.4.1"
+APP_VERSION = "7.4.2"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -5925,6 +5925,11 @@ def avisos_relevo(relevo, blocos):
     return av
 
 
+# (7.4.2) Até quanto tempo antes do início um GAMET ainda é "o próximo" e não
+# "fora do período": o IPMA emite-o ~1 h antes (AIP GEN 3.5); 2 h dá folga.
+_ANTES_DO_INICIO = timedelta(hours=2)
+
+
 def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                    boletins_fonte="", indice=None, entrada=None, agora=None,
                    boletins_arquivo=None):
@@ -5948,6 +5953,19 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
             if minutos <= 30:
                 av.append(("aviso", f"⏳ O GAMET expira em **{r['faixa_exp']}** — o próximo "
                                     "está prestes a ser emitido."))
+        elif ini > agora and ini - agora <= _ANTES_DO_INICIO:
+            # (7.4.2, pedido do Duarte a 12-dez-2026) O IPMA emite cada GAMET
+            # ~1 h antes do início (AIP GEN 3.5: às 08:00 o de 09–15Z). Nessa
+            # hora é normal ter o GAMET seguinte: nota informativa, não o aviso
+            # "fora do período de validade". Só texto; decisões iguais.
+            minutos = max(1, -int((agora - ini).total_seconds() // 60))
+            horas, mins = divmod(minutos, 60)
+            falta = f"{horas}h{mins:02d}m" if horas else f"{minutos} min"
+            r["faixa_exp"] = f"ENTRA ÀS {ini:%H}Z"
+            av.append(("info", f"🕘 **Ainda não está em vigor — entra às {ini:%H%M}Z** "
+                               f"(daqui a {falta}). {r['validity_label']}. O IPMA emite "
+                               "cada GAMET cerca de 1 h antes do início; até lá vale o "
+                               "GAMET anterior."))
         else:
             r["faixa_exp"] = "EXPIRADO" if fim <= agora else "AINDA NÃO"
             av.append(("aviso", f"⏱️ {r['validity_label']} — ⚠️ **FORA DO PERÍODO DE "
@@ -6207,10 +6225,14 @@ def html_faixa(validade, expira, sigmet, sigmet_dec=None):
     """Faixa de 3 colunas: validade, tempo até expirar, estado dos SIGMETs.
     sigmet_dec colore o valor do SIGMET (NO-GO = activo, GO = nenhum)."""
     cor = _DEC_FUNDO[sigmet_dec][2] if sigmet_dec in _DEC_FUNDO else "#E6EDF3"
+    # (7.4.2) GAMET que ainda não entrou em vigor: "ENTRA EM VIGOR · ÀS 09Z"
+    rot_exp = "EXPIRA"
+    if str(expira).startswith("ENTRA ÀS "):
+        rot_exp, expira = "ENTRA EM VIGOR", str(expira)[len("ENTRA "):]
     return (
         '<div class="gv-faixa">'
         f'<div><span class="gv-k">VÁLIDO</span><span class="gv-v">{_e(validade)}</span></div>'
-        f'<div><span class="gv-k">EXPIRA</span><span class="gv-v">{_e(expira)}</span></div>'
+        f'<div><span class="gv-k">{rot_exp}</span><span class="gv-v">{_e(expira)}</span></div>'
         f'<div><span class="gv-k">SIGMET</span><span class="gv-v" style="color:{cor}">{_e(sigmet)}</span></div>'
         '</div>')
 
@@ -7570,8 +7592,10 @@ def etiqueta_aviso(tipo, md):
 
 def aviso_visivel(tipo, md):
     """(5.1) Avisos que ficam sempre abertos (não vão para "A ter em conta"):
-    os de erro, GAMET fora da validade e GAMET do arquivo (não é o actual)."""
-    return tipo == "erro" or "FORA DO PERÍODO" in md or "GAMET DO ARQUIVO" in md
+    os de erro, GAMET fora da validade e GAMET do arquivo (não é o actual).
+    (7.4.2) Também a nota de um GAMET que entra em vigor dentro de 2 h."""
+    return (tipo == "erro" or "FORA DO PERÍODO" in md or "GAMET DO ARQUIVO" in md
+            or "Ainda não está em vigor" in md)
 
 # -------------------------------------------------
 # EXECUÇÃO

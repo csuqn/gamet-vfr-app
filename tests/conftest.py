@@ -337,9 +337,31 @@ AVISO_ACIMA_FL150_60 = (" — **não referido no GAMET** (fica acima do FL150, q
 AVISO_DEPOIS_ANTIGO = " — **não referido no GAMET**, provavelmente emitido depois dele"
 
 
+# 7.4.2 (pedido do Duarte a 12-dez-2026): até 2 h antes do início o GAMET tem
+# uma nota "Ainda não está em vigor" (info) em vez do aviso "FORA DO PERÍODO DE
+# VALIDADE". Só texto; para comparar com motores anteriores repõe-se o aviso.
+_NOTA_742_RE = re.compile(r"^🕘 \*\*Ainda não está em vigor — entra às \d{4}Z\*\* "
+                          r"\(daqui a [^)]*\)\. (Válido: \S+ – \S+)\. ")
+
+
+def avisos_redaccao_742(avisos):
+    """Avisos da 7.4.2 com o aviso antigo no lugar da nota "Ainda não está em vigor"."""
+    out = []
+    for t, md in avisos:
+        m = _NOTA_742_RE.match(md)
+        if t == "info" and m:
+            t, md = "aviso", (f"⏱️ {m.group(1)} — ⚠️ **FORA DO PERÍODO DE "
+                              "VALIDADE**: os dados podem estar desactualizados.")
+        out.append((t, md))
+    return out
+
+
 def avisos_redaccao_60(avisos):
-    """Avisos da 6.0 com a redacção anterior do aviso dos SIGMETs não referidos."""
-    return [(t, md.replace(AVISO_ACIMA_FL150_60, AVISO_DEPOIS_ANTIGO)) for t, md in avisos]
+    """Avisos da 6.0 com a redacção anterior do aviso dos SIGMETs não referidos
+    (e, desde a 7.4.2, o aviso antigo de GAMET fora da validade —
+    `avisos_redaccao_742`)."""
+    return [(t, md.replace(AVISO_ACIMA_FL150_60, AVISO_DEPOIS_ANTIGO))
+            for t, md in avisos_redaccao_742(avisos)]
 
 
 def avisos_redaccao_43(avisos):
