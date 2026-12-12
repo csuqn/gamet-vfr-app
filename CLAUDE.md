@@ -1049,6 +1049,20 @@ mais branda) ou "muda ao longo do período — vê o painel da zona"
 explica "⏱ muda durante o período: a cor é o pior; toca na zona". **A cor
 continua a ser o pior do período.** Testes: `test_v74.test_741_*`.
 
+**GAMET que ainda não entrou em vigor (7.4.2, pedido do Duarte a 12-dez-2026;
+só texto).** Às 08:52 a página do IPMA já tem o GAMET das 09–15Z — o IPMA emite
+cada GAMET cerca de 1 h antes do início (AIP GEN 3.5: 02:00, 08:00, 14:00 e
+20:00 para 03, 09, 15 e 21Z) — e a app mostrava o aviso "FORA DO PERÍODO DE
+VALIDADE". Até `_ANTES_DO_INICIO` (2 h) antes do início, `analisar_gamet` junta
+uma nota `info` "Ainda não está em vigor — entra às 0900Z (daqui a 8 min).
+Válido: … O IPMA emite cada GAMET cerca de 1 h antes do início; até lá vale o
+GAMET anterior." (sempre aberta: `aviso_visivel`), e a faixa diz "ENTRA EM VIGOR ·
+ÀS 09Z" (`faixa_exp` = "ENTRA ÀS 09Z"; `html_faixa` troca o título da coluna).
+Mais cedo, ou depois de expirar, fica o aviso de sempre. Decisões iguais (o
+painel mostra "PIOR DO PERÍODO", como antes). Os testes que comparam avisos com
+motores fixos anteriores repõem o aviso antigo (`conftest.avisos_redaccao_742`,
+chamado por `avisos_redaccao_60`). Testes em `test_v742.py`.
+
 **Resto do período (4.2, pedido do Duarte a 28-out-2026).** A janela `HH/HH`
 continua a **não** mudar a decisão principal: veredicto, cores e regiões são o
 pior caso de todo o período (iguais à 4.1). `resto_do_periodo()` calcula uma
@@ -1102,7 +1116,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2981 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2952 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+2992 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2963 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1488,6 +1502,11 @@ python3 -m pytest
   futura); ordem da noite; escape; GO COND.; no arquivo, cada motivo uma vez,
   grupos conservadores, pior troço = decisão da zona, troços de agora em diante
   ≤ resto, destaque = resto
+- `tests/test_v742.py` — GAMET que ainda não entrou em vigor (7.4.2): às 08:52
+  com o 09–15Z nota "Ainda não está em vigor" (info, aberta) e faixa "ENTRA EM
+  VIGOR · ÀS 09Z" em vez do aviso; limites da janela de 2 h; mais cedo e
+  depois de expirar continua o aviso; decisões iguais; redacção para comparar
+  com motores anteriores
 - `tests/test_arquivo_congelado.py` — arquivo congelado: corte pelo carimbo do
   nome (fronteira, sem carimbo), cópia só até ao corte (gamets, sigmets,
   índice; o real intacto), sem arquivo, e os testes lêem exactamente a cópia
