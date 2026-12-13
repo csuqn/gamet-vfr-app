@@ -94,6 +94,24 @@ Três pormenores que já causaram erros reais:
   LPSE, LP66). Arquivo a 6-nov-2026 (92 GAMETs, `--indice`): 0 decisões mais
   permissivas, 0 mais severas. Os testes do arquivo contra a 4.1/4.2/4.4/4.5.2
   dão ao motor antigo a expressão nova (`conftest.cld_base_472`).
+- **Quantidade colada à base ou repetida no intervalo** (`LCA BKN001-BKN003/008HFT
+  AGL`, GAMET real 120900/121500 de 12-dez-2026; gralha do IPMA de `BKN
+  001-003/008HFT`; 7.4.3): até à 7.4.2 o número colado a `BKN` não começava uma
+  base e o `-BKN003` não era fim de intervalo — a base desaparecia em silêncio
+  ("Campo não interpretado"; a principal não mudava, mas às 13:30Z o «Resto do
+  período» dava MARGINAL em vez de NO-GO a N de N4030 e E de W00800: LPBG,
+  LPVR, LPCH…). `_CLD_BASE_RE` aceita `FEW|SCT|BKN|OVC` colado antes da base
+  (no lookbehind, só se a própria quantidade não estiver colada a letra,
+  algarismo, `-` ou `/`: `-BKN003`, `020/BKN002` continuam a não começar base)
+  e repetido antes do fim (`-BKN003`, `- BKN 003`, `-OVC003`; grupo `qfim`).
+  A base é o primeiro número; com a quantidade repetida **o fim entra sempre no
+  mínimo** (a 7.4.2 lia como base o número depois de `SCT `: `FEW008-SCT
+  006/012HFT` → 600). Em `BKN 001-BKN 003/008HFT` a 7.4.2 lia 300 (o fim) —
+  agora 100. Formas já lidas iguais; Secção II e AIRMET sintético passam pela
+  mesma expressão (o AIRMET continua "lido em parte" com o aviso, por causa da
+  palavra `BKN003`). `scripts/analisar.py` conhece a forma. Contra a 7.4.2
+  (`tests/referencia/app_7_4_2.py`, cópia fixa do `app.py` do main e369cf3; não
+  editar; `test_v743.py`). Nenhum GAMET do arquivo congelado tem a forma.
 - **`SFC WIND:` é o mesmo campo que `SFC WSPD:`** (4.7.5; nome do Anexo 3,
   GAMETs reais 081500/082100 e 082100/090300 de 8-nov-2026: `SFC WIND:N OF
   N3900 AND W OF W00935 150/30KT`). Até à 4.7.4 só `SFC WSPD` abria campo: logo
@@ -1116,7 +1134,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-2992 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "2963 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3044 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3015 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1507,6 +1525,14 @@ python3 -m pytest
   VIGOR · ÀS 09Z" em vez do aviso; limites da janela de 2 h; mais cedo e
   depois de expirar continua o aviso; decisões iguais; redacção para comparar
   com motores anteriores
+- `tests/test_v743.py` — quantidade repetida no intervalo de bases (7.4.3; GAMET
+  real 120900: BASE_AGL 100 LCA na área N OF N4030 AND E OF W00800, sem janela,
+  fim 300, sem "Campo não interpretado", resto às 13:30Z NO-GO nessa área e
+  igual fora, principal igual; variantes FEW/SCT/BKN/OVC, mistura, colado e com
+  espaços, sem intervalo, HTF, sem referência; fim menor entra no mínimo; regra
+  do número colado; formas já lidas iguais; Secção II e AIRMET; propriedade em
+  linhas geradas nunca mais permissiva) contra o motor da **7.4.2**
+  (`tests/referencia/app_7_4_2.py`)
 - `tests/test_arquivo_congelado.py` — arquivo congelado: corte pelo carimbo do
   nome (fronteira, sem carimbo), cópia só até ao corte (gamets, sigmets,
   índice; o real intacto), sem arquivo, e os testes lêem exactamente a cópia
