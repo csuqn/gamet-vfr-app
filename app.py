@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.4.2"
+APP_VERSION = "7.4.3"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -1907,14 +1907,24 @@ _CLD_BASE_RE = re.compile(
     # (a regra da 3.10). Desde a 4.0 está no lookbehind e não num "continue"
     # depois do match: com intervalos com espaços, um match que começasse num
     # número colado ("-030 - 045HFT") levava consigo a base que vem a seguir.
-    r"(?<![\dA-Z/\-])(?P<base>SFC|\d{3,5})"
+    # (7.4.3) A quantidade pode vir colada à base ("BKN001-BKN003/008HFT AGL",
+    # GAMET real 120900/121500 de 12-dez-2026, gralha do IPMA de "BKN
+    # 001-003/008HFT"): até à 7.4.2 a base desaparecia em silêncio. A
+    # quantidade só conta se não estiver ela própria colada a letra,
+    # algarismo, '-' ou '/' ("-BKN003" continua a não começar uma base).
+    r"(?:(?<![\dA-Z/\-])|(?<=(?<![\dA-Z/\-])(?:FEW|SCT|BKN|OVC)))"
+    r"(?P<base>SFC|\d{3,5})"
     # Fim do intervalo de bases, colado ou com espaços ("002 - 004", 4.0).
     # Nas formas coladas a base é o primeiro número, como até à 3.10 (o topo
     # nunca é base, mesmo se for menor: "020/002HFT" → 2000). Nas formas com
     # espaços ou ABV, que a 3.10 não lia de seguida, ela lia o número a
     # seguir ao separador como base — entra no mínimo (ver o estado "CLD"),
     # para nunca ficar mais alta do que a leitura da 3.10.
-    r"(?:(?P<sfim>\s*-\s*)(?P<fim>\d{3,5}))?"
+    # (7.4.3) A quantidade pode vir repetida antes do fim ("-BKN003",
+    # "- BKN 003"). Com ela o fim entra sempre no mínimo: a 7.4.2 lia como
+    # base o número depois de "BKN " ("FEW008-SCT 006/012HFT" → 600), e a
+    # base nunca fica mais alta do que essa leitura.
+    r"(?:(?P<sfim>\s*-\s*)(?:(?P<qfim>FEW|SCT|BKN|OVC)\s*)?(?P<fim>\d{3,5}))?"
     # Topo, simples ou em intervalo (3.8): "050-090/100-130HTF AMSL" (GAMET
     # real 201500/202100, Secção II). Com um só número no topo a expressão
     # não casava a partir da base e a base desaparecia em silêncio. O topo
@@ -3111,7 +3121,8 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
                 nums = [int(base_txt)] if base_txt != "SFC" else []
                 for sep, num in (("sfim", "fim"), ("stopo", "topo"), ("stf", "topofim"),
                                  ("st2", "topo2")):
-                    if m.group(num) and m.group(sep) not in ("-", "/"):
+                    if m.group(num) and (m.group(sep) not in ("-", "/")
+                                         or (num == "fim" and m.group("qfim"))):
                         nums.append(int(m.group(num)))
                 if base_txt == "SFC":
                     base_ft = 0
