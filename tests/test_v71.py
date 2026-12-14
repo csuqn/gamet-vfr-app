@@ -406,7 +406,8 @@ def test_na_duvida_como_na_7_0_com_aviso(eng, eng70, corpo):
     assert "área da subentrada" in av[0]
     assert not any("Valor só junto ao relevo" in md for _t, md in r["avisos"])
     # Os outros avisos são os da 7.0
-    assert [a for a in r["avisos"] if "o `MT ABV` não foi lido" not in a[1]] == \
+    assert conftest.avisos_redaccao_742(
+        [a for a in r["avisos"] if "o `MT ABV` não foi lido" not in a[1]]) == \
         eng70.analisar_gamet(t, "manual")["avisos"]
 
 
@@ -421,7 +422,8 @@ def test_outros_campos_como_na_7_0_com_aviso(eng, eng70, corpo):
     assert len(av) == 1, r["avisos"]
     assert eng.titulo_aviso(av[0][1]) == "MT ABV não interpretado"
     assert eng.etiqueta_aviso(*av[0]) == "verificar"
-    assert [a for a in r["avisos"] if "MT ABV não interpretado" not in a[1]] == \
+    assert conftest.avisos_redaccao_742(
+        [a for a in r["avisos"] if "MT ABV não interpretado" not in a[1]]) == \
         eng70.analisar_gamet(t, "manual")["avisos"]
     assert eng.campos_nao_interpretados(t) == eng70.campos_nao_interpretados(t)
 
@@ -649,7 +651,11 @@ def test_arquivo_manual_contra_7_0(eng, eng70):
         dn, dv = _decisoes(eng, t, pts), _decisoes(eng70, t, pts)
         if p.name not in COM_MT:
             assert dn == dv, p.name
-            assert eng.analisar_gamet(t, "manual")["avisos"] == \
+            # A nota "Ainda não está em vigor" (7.4.2) depende da hora a que o
+            # teste corre: compara-se com a redacção antiga, como nos outros
+            # testes contra motores anteriores (conftest.avisos_redaccao_742).
+            assert conftest.avisos_redaccao_742(
+                eng.analisar_gamet(t, "manual")["avisos"]) == \
                 eng70.analisar_gamet(t, "manual")["avisos"], p.name
             assert eng.nuvens_baixas_secn2(t) == eng70.nuvens_baixas_secn2(t), p.name
         else:
