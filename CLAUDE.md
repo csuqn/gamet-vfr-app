@@ -1134,7 +1134,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3044 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 31 do `test_comparar_piloto.py` + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3015 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3063 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3034 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1458,7 +1458,16 @@ python3 -m pytest
   formas do ponto (nome, indicativo, negrito, sem acentos) e da decisão (`NO GO`,
   `NO–GO`, duas decisões → ilegível), duas tabelas, pontos em falta/repetidos/
   desconhecidos → código 2, stdin e vários pares; arquivo (10 GAMETs) concorda
-  com a própria app
+  com a própria app nas duas colunas. Fim do período (14-dez-2026, g.4 do W50):
+  GAMET sintético com janelas calculado à mão (`09/12` e `09/13` não contam no
+  fim, `12/14` e `11/15` contam; piloto certo → 0, piloto que conta a janela
+  terminada → "app MAIS PERMISSIVA", que ignora a da última hora → "app mais
+  severa"), nomes da coluna, coluna ilegível/vazia → 2, sem coluna → 2 (a
+  principal continua comparada), uma tabela sem a coluna → 2, a decisão do fim
+  = a que "O meu aeródromo" mostra às fim − 1 min; GAMET real 120900 com um
+  piloto que dá NO-GO no NE no fim: a app concorda e o motor da **7.4.2**
+  (`--app tests/referencia/app_7_4_2.py`) daria "app MAIS PERMISSIVA" nos 7
+  pontos do NE com o pior caso igual
 - `tests/test_v61.py` — aviso "Campo desconhecido" (6.1): `SFC WINDS:` a meio e
   logo depois de `SECN I`, vários, nomes conhecidos não avisam, fora da Secção I
   não avisa, conteúdo cortado, decisão igual, GAMET real 141500 e arquivo sem
@@ -1819,8 +1828,20 @@ Ficam separados para que cada recolha não reinicie a app publicada.
   `python scripts/analisar.py --dir dados/gamets --desde 24`.
 - `scripts/comparar_piloto.py` — compara ponto a ponto a tabela do agente
   `piloto` com a app. Uso: `python scripts/comparar_piloto.py GAMET.txt
-  PILOTO.md [GAMET2.txt PILOTO2.md …]` (ou `-` para ler o piloto do stdin).
-  Saída 0 = concordam nos 52 pontos, 1 = diferenças, 2 = tabela com problemas.
+  PILOTO.md [GAMET2.txt PILOTO2.md …]` (ou `-` para ler o piloto do stdin;
+  `--app` para outro motor). Compara duas colunas da tabela do piloto: a
+  "Decisão" (pior caso do período) e, desde 14-dez-2026 (pedido do Duarte,
+  g.4 do W50; GAMET real 120900/121500, em que a 7.4.2 dava no NE «Resto do
+  período» MARGINAL em vez de NO-GO com o pior caso igual), a "Fim do período"
+  (também "Fim", "Resto", "Última hora"…), contra o que a app mostra às fim da
+  validade − 1 min: `analisar_gamet(texto, "manual", agora=fim − 1 min)` e,
+  no ponto, `resto_par(r, ponto=…)` se for menos severo do que a principal (é
+  quando `html_resto` o mostra), senão a principal. Secção própria "Fim do
+  período" com as duas listas e "Concordam no fim do período: n/52". Saída 0
+  = concordam nos 52 pontos nas duas colunas, 1 = diferenças em qualquer uma,
+  2 = tabela com problemas (também decisão do fim ilegível/em falta) ou **sem
+  a coluna «Fim do período»** (compara só a principal e diz "não comparada":
+  resposta incompleta, a tarefa diária relança o piloto).
 - Relatórios diários em `relatorios/AAAA-MM-DD.md` e resumo mensal em
   `relatorios/resumo-AAAA-MM.md` (ramo `dados`). Sem data de fim.
 
@@ -1831,10 +1852,14 @@ Tarefa agendada às 08:00 (Lisboa). Cadeia:
 1. `scripts/analisar.py` — leitura pelo parser (determinística, não é agente).
 2. `piloto` × N — um por GAMET das últimas 24 h, em paralelo, **às cegas**.
 3. `scripts/comparar_piloto.py` — lê a tabela de cada piloto e a decisão da
-   app (só o texto do GAMET, modo manual, decisão principal) e lista os pontos
-   em que diferem (determinístico; recomendação g.4 da W46). Tabela com
-   pontos em falta, repetidos, desconhecidos ou decisão ilegível → código 2,
-   e a comparação não se dá por boa. `comparador` — só classifica as
+   app (só o texto do GAMET, modo manual) e lista os pontos em que diferem,
+   na decisão principal e na do **fim do período** (o «Resto do período» às
+   fim − 1 min; desde 14-dez-2026, g.4 do W50) (determinístico; recomendação
+   g.4 da W46). Tabela com pontos em falta, repetidos, desconhecidos, decisão
+   ilegível (em qualquer das colunas) ou sem a coluna «Fim do período» →
+   código 2, e a comparação não se dá por boa (relançar o piloto). Uma
+   diferença "app mais severa" no fim do período por um bloco de janela
+   ambígua é conservadora por desenho, não erro do piloto. `comparador` — só classifica as
    diferenças que o script listou (já não as conta).
 4. Para cada erro do parser confirmado: `editor` (ramo `proposta/...` com
    teste do GAMET real) → PR → check "Testes" (GitHub Actions) →
