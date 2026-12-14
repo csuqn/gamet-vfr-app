@@ -474,7 +474,9 @@ def test_arquivo_manual_contra_4_8_1(eng, eng481):
             assert not mais_sev, f.name
             rn = eng.analisar_gamet(texto, "manual")
             rv = eng481.analisar_gamet(texto, "manual")
-            assert rn["avisos"] == rv["avisos"], f.name
+            # Redacção da 7.4.2 (nota "Ainda não está em vigor", depende da hora a
+            # que o teste corre) e da 7.5 (frase do "Campo não interpretado")
+            assert conftest.avisos_redaccao_742(rn["avisos"]) == rv["avisos"], f.name
             assert rn["por_dec"] == rv["por_dec"], f.name
         aero = [k for k in mais_sev if not k.startswith("grelha")]
         if aero:

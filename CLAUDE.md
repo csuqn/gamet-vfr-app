@@ -1107,6 +1107,58 @@ no aeródromo, **só se for menos severa** do que a principal (Streamlit e
 NiceGUI — `nicegui_app/main.py`: `html_veredicto`/`html_cartoes`/
 `html_aerodromo`). Caso real: GAMET 280900/281500 às 12:30Z.
 
+**Texto não lido e resto do período (7.5, pedido do Duarte a 14-dez-2026;
+recomendação g.3 do relatório semanal W50; mudança de regra, só mais severa no
+resto).** Na área de um texto que a app não leu (aviso "Campo não
+interpretado") — ou em toda a FIR, se a área também não se ler — o «Resto do
+período» e a linha do tempo do painel da zona (7.4) **não ficam mais brandos do
+que o pior caso**. A decisão principal, o mapa, o veredicto e as regiões não
+mudam; fora dessa área nada muda. Caso real: GAMET 120900/121500 de 12-dez (na
+7.4.2 o `LCA BKN001-BKN003/008HFT AGL` a N de N4030 e E de W00800 não era lido;
+às 13:30Z o resto dava MARGINAL em LPBG/LPVR/LPCH… em vez de NO-GO, porque a
+base de 300 ft LAN/COT das 09–12Z deixava de contar). Outros: 020900 de 2-dez
+(o IPMA copiou a linha da VIS para o SIG CLD: LPBG, LPCH, LPMI e LPMU passam de
+"Resto: MARGINAL" a NO-GO às 12:37) e 060900 de 6-dez (janela `9/11`, que fica
+como está por decisão do Duarte: nenhum bloco tem janela, nada muda).
+`parse_gamet(…, nao_lidos=[])` devolve, para cada texto de `sem_fenomeno` (mesma
+ordem), a **área A**: a da subentrada lida no texto (com a união da garantia
+`_area_42`) ∩ a superfície escrita; sem área própria legível (linha que abre o
+campo sem qualificador, área ilegível da regra da 3.4, parte cortada por janela
+só com valores, parte `MT ABV` sem valor) **toda a FIR** ∩ a superfície escrita
+— na dúvida, maior. `blocos_nao_lidos(blocos, nao_lidos, ini, fim)` faz, para
+cada bloco do GAMET com janela útil (`_janela_util`: com janela, não
+`janela_ambigua`, dentro da validade — os que o resto e a linha do tempo podiam
+ignorar) que toca a união das áreas (área > `_NAO_LIDO_TOL` = 1e-7), uma
+**cópia** recortada a A com `janela_ambigua=True` e `MetBlock.nao_lido` (fora do
+repr e da igualdade). As cópias ficam em `r["blocos_nao_lidos"]` (as áreas em
+`r["areas_nao_lidas"]`) e **nunca entram em `compute_dynamic_regions` da decisão
+principal** (`r["blocos"]` igual à 7.4.3): `resto_do_periodo` e `linha_da_regiao`
+recebem-nas como blocos que contam sempre. Dentro de A o resto fica igual ao
+pior caso (todos os blocos com janela que lá tocam contam). Painel da zona:
+`html_zona(…, nao_lidos)` / `grupos_zona(…, nao_lidos)` / `_janelas_do_motivo`
+vêem as cópias (janela ambígua), por isso um motivo com cópia na zona vai para
+"Todo o período", nunca para "Já passou" (o Streamlit passa
+`r["blocos_nao_lidos"]`). O aviso "Campo não interpretado" ganha a frase
+`_FRASE_NAO_LIDO_75` ("Na área deste texto, o «Resto do período» e a linha do
+tempo da zona ficam iguais ao pior caso do período."). `scripts/analisar.py` não
+muda (lê `campos_nao_interpretados`, igual). NiceGUI: o resto vem do motor (muda
+como no Streamlit); o painel dela não tem linha do tempo. Contra a 7.4.3
+(`tests/referencia/app_7_4_3.py`, cópia fixa do `app.py` do main 7cce579; não
+editar; `test_v75.py`): decisão principal, regiões, blocos e avisos (sem a
+frase, `conftest.avisos_redaccao_75`, chamado por `avisos_redaccao_742`)
+idênticos; resto (global, por região, 52 pontos e grelha) e linha do tempo nunca
+menos severos e só mais severos com testemunha geométrica (o ponto em A, a
+região a tocar A); no interior de A o resto = a decisão principal. No arquivo
+congelado só o 230900 de 23-nov (`SFC WIND:09/11 … LCA 0200-5000M FG/BR`, a VIS
+no campo do vento) tem cópias — conjunto fixo em `test_v75.COM_COPIAS`.
+`test_v74` passa a esperar a zona do NE do 020900 NO-GO todo o período (sem "Já
+passou" e sem ⏱), e o helper do painel e o teste do arquivo passam as cópias.
+Os módulos que comparam com motores fixos anteriores (`_MODULOS_SEM_70`) correm
+com a regra **desligada** (`conftest._regra_75_desligada`: sem cópias = a
+7.4.3); `test_v48`/`test_v49` comparam os avisos com `avisos_redaccao_742`
+(também tira a nota "Ainda não está em vigor", que fazia esses testes falharem
+quando corriam até 2 h antes do início de um GAMET do arquivo).
+
 ## Princípios que orientam o código
 
 **O erro optimista é inaceitável.** Reportar pior do que a realidade é
@@ -1134,7 +1186,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3063 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3034 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3097 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3068 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1542,6 +1594,18 @@ python3 -m pytest
   do número colado; formas já lidas iguais; Secção II e AIRMET; propriedade em
   linhas geradas nunca mais permissiva) contra o motor da **7.4.2**
   (`tests/referencia/app_7_4_2.py`)
+- `tests/test_v75.py` — texto não lido e resto do período (7.5): GAMETs reais
+  120900 (a falha na 7.4.2; recriada com `…/008HTX AGL`: às 13:30Z o resto NO-GO
+  a N de N4030 e E de W00800, igual à 7.4.3 fora), 020900 (LPBG/LPCH/LPMI/LPMU,
+  linha do tempo, painel sem "Já passou", aviso com a frase), 060900 (`9/11`:
+  nada muda) e 230900 do arquivo; área do texto (sem área → toda a FIR, área
+  ilegível, parte que herda, superfícies, continuação); nada muda sem blocos com
+  janela, com janela ambígua ou fora da validade, sem texto não lido, ou com
+  blocos que não tocam a área; Streamlit; contra o motor da **7.4.3**
+  (`tests/referencia/app_7_4_3.py`): arquivo congelado (manual a 5 horas, com
+  grelha; `arquivo_hist`) e 60 casos gerados a 4 horas — principal idêntica,
+  resto e linha do tempo nunca menos severos, mais severos só em A, no interior
+  de A igual ao pior caso. Outras sementes: `GAMET_SEMENTE=n GAMET_CASOS=150`
 - `tests/test_arquivo_congelado.py` — arquivo congelado: corte pelo carimbo do
   nome (fronteira, sem carimbo), cópia só até ao corte (gamets, sigmets,
   índice; o real intacto), sem arquivo, e os testes lêem exactamente a cópia
