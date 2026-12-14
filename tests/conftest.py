@@ -344,10 +344,25 @@ _NOTA_742_RE = re.compile(r"^🕘 \*\*Ainda não está em vigor — entra às \d
                           r"\(daqui a [^)]*\)\. (Válido: \S+ – \S+)\. ")
 
 
+# 7.5 (pedido do Duarte a 14-dez-2026): o aviso "Campo não interpretado" ganhou
+# uma frase sobre o resto do período. Só texto; para comparar com motores
+# anteriores tira-se a frase.
+FRASE_NAO_LIDO_75 = (" Na área deste texto, o «Resto do período» e a linha do tempo "
+                     "da zona ficam iguais ao pior caso do período.")
+
+
+def avisos_redaccao_75(avisos):
+    """Avisos da 7.5 sem a frase nova do aviso "Campo não interpretado"."""
+    return [(t, md.replace(FRASE_NAO_LIDO_75, "") if "Campo não interpretado" in md else md)
+            for t, md in avisos]
+
+
 def avisos_redaccao_742(avisos):
-    """Avisos da 7.4.2 com o aviso antigo no lugar da nota "Ainda não está em vigor"."""
+    """Avisos da 7.4.2 com o aviso antigo no lugar da nota "Ainda não está em vigor"
+    (e, desde a 7.5, sem a frase nova do "Campo não interpretado" —
+    `avisos_redaccao_75`)."""
     out = []
-    for t, md in avisos:
+    for t, md in avisos_redaccao_75(avisos):
         m = _NOTA_742_RE.match(md)
         if t == "info" and m:
             t, md = "aviso", (f"⏱️ {m.group(1)} — ⚠️ **FORA DO PERÍODO DE "
@@ -729,6 +744,24 @@ def _regra_71_desligada(request, monkeypatch):
         for m in motores:
             if hasattr(m, "_corte_mt"):
                 monkeypatch.setattr(m, "_corte_mt", lambda *a, **k: None)
+    yield
+
+
+# 7.5 (pedido do Duarte a 14-dez-2026): na área de um texto não lido ("Campo
+# não interpretado") o resto do período e a linha do tempo ficam no pior caso
+# (`blocos_nao_lidos`). Os módulos que comparam o resto com motores fixos
+# anteriores verificam OUTRAS mudanças: correm com a regra DESLIGADA (sem
+# cópias = a 7.4.3). A regra é verificada contra a 7.4.3 em test_v75.py (no
+# arquivo congelado só o 230900 de 23-nov tem cópias — `test_v75.COM_COPIAS`).
+@pytest.fixture(autouse=True)
+def _regra_75_desligada(request, monkeypatch):
+    if request.module.__name__.rsplit(".", 1)[-1] in _MODULOS_SEM_70:
+        motores = [_motor_actual()]
+        if "eng" in request.fixturenames:
+            motores.append(request.getfixturevalue("eng"))
+        for m in motores:
+            if hasattr(m, "blocos_nao_lidos"):
+                monkeypatch.setattr(m, "blocos_nao_lidos", lambda *a, **k: [])
     yield
 
 
