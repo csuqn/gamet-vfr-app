@@ -51,7 +51,8 @@ def _painel(eng, g, agora, ini, ponto=None, dec=None):
     notas = eng.annotate_window_notes(reg.get("notas"), ini, agora)
     tempo = {"tro": eng.linha_da_regiao(r, i), "agora": agora, "fim": r["fim"],
              "activo": r["activo"]}
-    h = eng.html_zona(1, reg, 30, regs, notas, eng.resto_par(r, regiao=i), r["blocos"], tempo)
+    h = eng.html_zona(1, reg, 30, regs, notas, eng.resto_par(r, regiao=i), r["blocos"], tempo,
+                      r.get("blocos_nao_lidos") or ())
     return r, reg, notas, h
 
 
@@ -96,12 +97,19 @@ def test_captura_11h30_dentro_da_margem(eng):
 
 
 def test_captura_tras_os_montes(eng):
-    # A NE a VIS continua 11–15Z: agora MARGINAL, a base (09–11Z) já passou
+    # (7.5, pedido do Duarte a 14-dez-2026) A NE (N de N4100 e E de W00730) o
+    # SIG CLD tem um texto que a app não lê (o IPMA copiou a linha da VIS):
+    # nessa área o resto do período fica igual ao pior caso. Até à 7.4.3: agora
+    # MARGINAL, com a base (09–11Z) em "Já passou".
     _, reg, _, h = _painel(eng, GAMET_020900, _t(12, 37), INI, ponto="Bragança (LPBG)")
     t = _texto(h)
-    assert "AGORA ATÉ ÀS 15Z MARGINAL" in t
-    assert "Visibilidade · local · 09–11Z e 11–15Z" in t
-    assert "JÁ PASSOU (09–11Z)" in t and "Base das nuvens" in t.split("JÁ PASSOU")[1]
+    assert reg["decision"] == "NO-GO"
+    assert "AGORA ATÉ ÀS 15Z NO-GO" in t and "No mapa" not in t
+    assert "JÁ PASSOU" not in t and "O QUE CONTA AGORA" in t
+    agora_t = t.split("O QUE CONTA AGORA")[1]
+    assert "Base das nuvens · local" in agora_t and "Visibilidade · local" in agora_t
+    # nenhum fenómeno da zona fica limitado a horas: sem barra do tempo
+    assert "09–11Z" not in t and "gv-tl" not in h
 
 
 def test_fora_da_validade_pior_do_periodo(eng):
@@ -230,7 +238,8 @@ def test_arquivo_cada_motivo_uma_vez_e_grupos_conservadores(eng):
             r = eng.analisar_gamet(txt, "manual", agora=agora)
             for i, reg in enumerate(r["regioes"]):
                 notas = eng.annotate_window_notes(reg.get("notas"), ini, agora)
-                grupos = eng.grupos_zona(reg, notas, r["blocos"])
+                nl = r.get("blocos_nao_lidos") or ()
+                grupos = eng.grupos_zona(reg, notas, r["blocos"], nl)
                 motivos = [c["texto"] for g in grupos for c in g["motivos"]]
                 assert sorted(motivos) == sorted(reg.get("reasons") or []), f.name
                 for g in grupos:
@@ -242,7 +251,7 @@ def test_arquivo_cada_motivo_uma_vez_e_grupos_conservadores(eng):
                         # uma destas janelas e nenhum é ambíguo
                         lab = eng._LINHA_ROT[c["linha"]]
                         rot = f'{c["origem"]} {lab}' if c["origem"] else lab
-                        for b in r["blocos"]:
+                        for b in list(r["blocos"]) + list(nl):
                             rb = eng._PHENOM_LABEL.get(b.phenomenon, b.phenomenon)
                             rb = f"{b.origem} {rb}" if getattr(b, "origem", "") else rb
                             if rb != rot:
@@ -266,7 +275,7 @@ def test_arquivo_cada_motivo_uma_vez_e_grupos_conservadores(eng):
                     linhas_tempo[0] += 1
                 tempo = {"tro": tro, "agora": agora, "fim": r["fim"], "activo": r["activo"]}
                 h = eng.html_zona(1, reg, 30, r["regioes"], notas,
-                                  eng.resto_par(r, regiao=i), r["blocos"], tempo)
+                                  eng.resto_par(r, regiao=i), r["blocos"], tempo, nl)
                 t = _texto(h)
                 rp = eng.resto_par(r, regiao=i)
                 dest = re.search(r"AGORA ATÉ ÀS \d\dZ (GO COND\.|NO-GO|MARGINAL|GO)", t)
@@ -285,7 +294,9 @@ def test_linha_do_tempo_020900(eng):
     assert eng.linha_da_regiao(r, i) == [(_t(9), _t(12), "NO-GO"), (_t(12), _t(15), "GO")]
     j = next(k for k, x in enumerate(r["regioes"])
              if x is eng.find_region_for_point(r["regioes"], *eng.AERODROMES["Bragança (LPBG)"]))
-    assert eng.linha_da_regiao(r, j) == [(_t(9), _t(12), "NO-GO"), (_t(12), _t(15), "MARGINAL")]
+    # (7.5) texto não lido a NE: a linha do tempo fica no pior caso (até à
+    # 7.4.3: 09–12Z NO-GO, 12–15Z MARGINAL)
+    assert eng.linha_da_regiao(r, j) == [(_t(9), _t(15), "NO-GO")]
 
 
 def test_linha_do_tempo_sem_janelas(eng):
@@ -349,7 +360,10 @@ def test_741_zonas_que_mudam_020900(eng):
     lis = regs.index(eng.find_region_for_point(regs, *eng.AERODROMES["Lisboa (LPPT)"]))
     bra = regs.index(eng.find_region_for_point(regs, *eng.AERODROMES["Bragança (LPBG)"]))
     assert m[lis] == "agora até às 15Z: GO — vê o painel da zona"
-    assert m[bra] == "agora até às 15Z: MARGINAL — vê o painel da zona"
+    # (7.5) a NE há um texto não lido: a linha do tempo fica no pior caso
+    # (NO-GO todo o período) e a zona deixa de mudar (até à 7.4.3: "agora até
+    # às 15Z: MARGINAL")
+    assert bra not in m
     # a zona sempre GO (sem janelas) não muda
     assert all(regs[i]["decision"] != "GO" for i in m)
 

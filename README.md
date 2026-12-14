@@ -283,7 +283,10 @@ Algarve não afecta Lisboa.
   isso muda a decisão, o veredicto, os cartões e o aeródromo mostram também,
   numa linha secundária, a decisão do **resto do período** (ex.: "Resto do
   período (12–15Z): GO · pior do período: MARGINAL"). A decisão principal
-  continua a ser a pior de todo o período.
+  continua a ser a pior de todo o período. Desde a 7.5, na área de um texto
+  que a app não conseguiu ler ("Campo não interpretado"; em toda a FIR se a
+  área também não se ler), o resto do período e a linha do tempo da zona
+  ficam iguais ao pior caso.
 - **Os limiares de decisão** foram definidos pelo autor para ultraleves e
   aviação geral VFR; não são uma norma oficial.
 - **Áreas do GAMET que a app não sabe ler com segurança** (diagonais como
@@ -310,7 +313,7 @@ Algarve não afecta Lisboa.
 
 ## 10. Qualidade e testes
 
-- **3044 testes automáticos** cobrem a leitura do texto, a geometria, as
+- **3078 testes automáticos** cobrem a leitura do texto, a geometria, as
   decisões, os dados aeronáuticos e a app completa. Cada erro alguma vez
   encontrado tem um teste que impede que volte a aparecer.
 - **Verificação cruzada:** em centenas de GAMETs gerados, a decisão de cada
@@ -330,7 +333,7 @@ Algarve não afecta Lisboa.
 pip install -r requirements.txt -r requirements-dev.txt
 streamlit run app.py               # a app principal (Streamlit)
 cd nicegui_app && python main.py   # a versão de reserva (NiceGUI), http://localhost:8080
-python3 -m pytest                  # os testes (3044)
+python3 -m pytest                  # os testes (3078)
 ```
 
 | Ficheiro / pasta | Conteúdo |

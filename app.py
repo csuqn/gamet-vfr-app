@@ -26,7 +26,7 @@ from matplotlib.patches import Patch
 from matplotlib.lines import Line2D
 from shapely.geometry import box, Polygon, MultiPolygon, Point, LineString
 from shapely.ops import unary_union, polygonize
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as _dc_replace
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 
@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.4.3"
+APP_VERSION = "7.5"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -1145,6 +1145,11 @@ class MetBlock:
     # mesma referência do valor. Só para o briefing mostrar "200–800 ft"; a
     # decisão continua a usar a base mais baixa. Fora do repr e da igualdade.
     base_max: int = field(default=0, repr=False, compare=False)
+    # (7.5, pedido do Duarte a 14-dez-2026) Cópia de um bloco com janela,
+    # recortada à área de um texto que a app não leu ("Campo não
+    # interpretado"): só entra no resto do período e na linha do tempo, onde
+    # conta sempre (`blocos_nao_lidos`). Diagnóstico; fora do repr e da igualdade.
+    nao_lido: bool = field(default=False, repr=False, compare=False)
 
 # (7.2, pedido do Duarte a 29-nov-2026) Precipitação em SFC VIS ("LCA 3000M
 # RA", "BR/RA/DZ", "+SHRA"). Só informativa: o que decide continua a ser o
@@ -2341,7 +2346,12 @@ def _domina(n, v):
 
 def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=False,
                 _areas42=None, _modo475=False, _modo476=False, _cb_solto=True,
-                relevo=None, _mt=True):
+                relevo=None, _mt=True, nao_lidos=None):
+    # nao_lidos (7.5): lista que recebe, para cada texto de `sem_fenomeno` (na
+    # mesma ordem), (texto, área): a área lida da subentrada ∩ a superfície
+    # escrita; sem área própria legível (linha de abertura do campo sem
+    # qualificador, área ilegível, parte ou continuação que herda a área) toda
+    # a FIR ∩ a superfície escrita. Na dúvida, maior. Ver `blocos_nao_lidos`.
     # relevo (7.1): lista que recebe as leituras de "MT ABV nnnHFT AMSL" —
     # ("ok", campo, texto, limiar) ou ("duvida"|"outro", campo, texto, None).
     # _mt (7.1): False na Secção II e no AIRMET sintético, que ficam como na 7.0.
@@ -2594,12 +2604,27 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             x for x in ("COT", "LAN", "MAR") if any(x in s.split("/") for s in sups))
         return (polys[0] if len(polys) == 1 else _clean_poly(unary_union(polys))), sup, n
 
+    def _area_sub(s):
+        """(7.5) Área do texto da subentrada `s` (ver `nao_lidos`)."""
+        if not s["polys"]:
+            return FIR_POLYGON
+        polys = [p for p, _ in s["polys"]] if s["propria"] else []
+        for _, sup in s["polys"]:
+            sp = surface_polygon(sup) if sup else None
+            if not s["propria"]:
+                polys.append(FIR_POLYGON if sp is None else _clean_poly(FIR_POLYGON.intersection(sp)))
+        if not s["propria"]:
+            polys += [p for p, _ in s["polys"]]
+        polys = [p for p in polys if p is not None and not p.is_empty]
+        return _clean_poly(unary_union(polys)) if polys else FIR_POLYGON
+
     def _fechar_sub():
         if (sub is not None and sem_fenomeno is not None and not sub["descartada"]
                 and len(blocks) == sub["n0"]):
             txt = " ".join(t for t in sub["linhas"] if t)
             if not _SEM_CONTEUDO_RE.fullmatch(txt):
-                avisos_pend.append((f"{sub['campo']}: {txt}", sub.get("item")))
+                avisos_pend.append((f"{sub['campo']}: {txt}", sub.get("item"),
+                                    _area_sub(sub) if nao_lidos is not None else None))
 
     def _area_40(comb, conteudo_c, antes):
         """Área que a 4.0 dava à linha inteira (antes da partição por
@@ -2647,7 +2672,8 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
         # (7.1) Parte "MT ABV …" sem nenhum valor lido: nunca em silêncio
         if (item_atual.get("relevo") and not item_atual["nb"] and not item_atual["desc"]
                 and sem_fenomeno is not None):
-            avisos_pend.append((item_atual["mt_txt"], None))
+            # (7.5) Parte que herda a área da subentrada: toda a FIR
+            avisos_pend.append((item_atual["mt_txt"], None, FIR_POLYGON))
 
     def _fim_linha(i):
         nonlocal current_ambigua
@@ -2830,8 +2856,11 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
                 for b in blocks[sub["n0"]:]:
                     b.janela_ambigua = True
             _fechar_sub()
+            # (7.5) "propria": a subentrada abre com uma área lida no texto
+            # (não a de toda a FIR por defeito, nem uma herdada)
             sub = {"campo": campo_txt, "linhas": [], "n0": len(blocks),
-                   "descartada": False, "item": item_atual}
+                   "descartada": False, "item": item_atual,
+                   "propria": new_poly is not None, "polys": []}
         # (4.9) Conteúdo do campo nas linhas anteriores da subentrada (algo
         # que não é área, superfície, LCA, janela nem pontuação)
         conteudo_antes = any(
@@ -2917,6 +2946,11 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             sub["descartada"] = True
             item_atual["desc"] = True
             continue
+        if nao_lidos is not None:
+            # (7.5) Área da linha e a superfície escrita nela, para o caso de a
+            # subentrada não gerar nenhum fenómeno
+            sub["polys"].append((poly, "/".join(
+                x for x in ("COT", "LAN", "MAR") if re.search(rf"\b{x}\b", content))))
         if _areas42 is not None:
             _areas42[(n_linha,) + tuple(span)] = [poly, surface, len(blocks)]
 
@@ -3295,11 +3329,13 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
     _fim_item()
     if item_atual is not None:
         _fim_linha(item_atual["i"])
-    for txt, it in avisos_pend:
+    for txt, it, area_t in avisos_pend:
         if (not _modo42 and it is not None and it["k"] == 0
                 and any(p["nb"] for p in partes_por_linha[it["i"]][1:])):
             continue    # "EMBD 10/12 ISOL TS": qualifica a parte seguinte
         sem_fenomeno.append(txt)
+        if nao_lidos is not None:
+            nao_lidos.append((txt, area_t if area_t is not None else FIR_POLYGON))
     if _areas42 is not None:            # nº de blocos de cada parte (4.3)
         chaves = list(_areas42)
         for j, ch in enumerate(chaves):
@@ -5868,6 +5904,45 @@ def linha_do_tempo(blocos_gamet, outros_blocos, ini, fim, regioes):
     return tro
 
 
+# (7.5, pedido do Duarte a 14-dez-2026; relatório W50, g.3) Texto que a app
+# não leu ("Campo não interpretado"): na área desse texto o resto do período e a
+# linha do tempo não ficam mais brandos do que o pior caso. GAMET real 120900 de
+# 12-dez (até à 7.4.2 o "LCA BKN001-BKN003/008HFT AGL" a N de N4030 e E de
+# W00800 não era lido; a partir das 13Z o resto dava MARGINAL nessa área, porque
+# a base de 300 ft das 09–12Z deixava de contar). Cada bloco do GAMET com janela
+# que o resto/linha do tempo podiam ignorar e que toca a área do texto ganha uma
+# CÓPIA recortada a essa área, com `janela_ambigua` (conta sempre) e
+# `nao_lido`. As cópias nunca entram na decisão principal (regiões, mapa,
+# veredicto): só em `resto_do_periodo`, `linha_do_tempo` e nos grupos do painel.
+_NAO_LIDO_TOL = 1e-7
+
+
+def blocos_nao_lidos(blocos_gamet, nao_lidos, ini, fim, tol=_NAO_LIDO_TOL):
+    """Cópias (ver acima) dos blocos do GAMET com janela útil (`_janela_util`)
+    que tocam (área > `tol`) a área de algum texto não lido. `nao_lidos` =
+    [(texto, área)] de `parse_gamet(…, nao_lidos=…)`."""
+    if not nao_lidos or ini is None or fim is None:
+        return []
+    areas = [_clean_poly(a.intersection(FIR_POLYGON)) for _, a in nao_lidos
+             if a is not None and not a.is_empty]
+    areas = [a for a in areas if not a.is_empty]
+    if not areas:
+        return []
+    area = areas[0] if len(areas) == 1 else _clean_poly(unary_union(areas))
+    copias = []
+    for b in blocos_gamet:
+        if _janela_util(b, ini, fim) is None:
+            continue
+        try:
+            inter = _clean_poly(b.polygon.intersection(area))
+        except Exception:
+            inter = b.polygon            # na dúvida, o bloco inteiro
+        if inter.is_empty or inter.area <= tol:
+            continue
+        copias.append(_dc_replace(b, polygon=inter, janela_ambigua=True, nao_lido=True))
+    return copias
+
+
 def linha_da_regiao(r, i):
     """[(início, fim, decisão)] da zona de índice `i` do resultado de
     analisar_gamet (calculado uma vez e guardado em `r`), ou None. Troços
@@ -5877,6 +5952,8 @@ def linha_da_regiao(r, i):
         blocos = r.get("blocos") or []
         n_gam = r.get("n_blocos_gamet", len(blocos))
         gam, outros = blocos[:n_gam], blocos[n_gam:]
+        # (7.5) As cópias dos textos não lidos contam sempre
+        outros = outros + list(r.get("blocos_nao_lidos") or [])
         r["_linha_tempo"] = linha_do_tempo(gam, outros, r.get("ini"), r.get("fim"),
                                            r.get("regioes") or [])
     tro = r["_linha_tempo"]
@@ -5936,6 +6013,11 @@ def avisos_relevo(relevo, blocos):
     return av
 
 
+# (7.5) Frase do aviso "Campo não interpretado"
+_FRASE_NAO_LIDO_75 = (" Na área deste texto, o «Resto do período» e a linha do tempo "
+                      "da zona ficam iguais ao pior caso do período.")
+
+
 # (7.4.2) Até quanto tempo antes do início um GAMET ainda é "o próximo" e não
 # "fora do período": o IPMA emite-o ~1 h antes (AIP GEN 3.5); 2 h dá folga.
 _ANTES_DO_INICIO = timedelta(hours=2)
@@ -5982,19 +6064,21 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
             av.append(("aviso", f"⏱️ {r['validity_label']} — ⚠️ **FORA DO PERÍODO DE "
                                 "VALIDADE**: os dados podem estar desactualizados."))
 
-    sem_area, alargadas, sem_fenomeno, relevo = [], [], [], []
+    sem_area, alargadas, sem_fenomeno, relevo, nao_lidos = [], [], [], [], []
     blocks, fz, qnh, wind = parse_gamet(texto, sem_area, alargadas, sem_fenomeno,
-                                        relevo=relevo)
+                                        relevo=relevo, nao_lidos=nao_lidos)
     has_sigmet, sigmet_text = extract_sigmet_applicable(texto)
     # Falhar em voz alta (3.9, pedido do Duarte a 21-out-2026): subentrada da
     # Secção I com conteúdo que não gerou nenhum fenómeno — quase sempre uma
     # gralha do IPMA (GAMET real 201500/202100 até à 3.6: "BKN 008/010HTF
     # AGL" desaparecia e a app dava GO sem dizer nada). Só aviso: não muda a
     # decisão.
+    # (7.5) Na área desse texto o resto do período e a linha do tempo da zona
+    # não ficam mais brandos do que o pior caso (`blocos_nao_lidos`).
     for s in sem_fenomeno:
         av.append(("aviso", f"⚠️ **Campo não interpretado** — «`{s.replace('`', '')}`»: a "
                             "app não conseguiu ler este texto e ele **NÃO entra na "
-                            "decisão**. Lê o GAMET original."))
+                            "decisão**. Lê o GAMET original." + _FRASE_NAO_LIDO_75))
     # Falhar em voz alta (6.1, relatório W45 g.2): nome de campo da Secção I
     # que a app não conhece — o texto não abre campo e fica colado ao campo
     # anterior (ou é ignorado). Só aviso: não muda a decisão.
@@ -6193,7 +6277,13 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
              sigmet_gamet=has_sigmet, verificado=verificado)
     # Resto do período (4.2): só informativo; o veredicto e as regiões acima
     # continuam a ser o pior caso de todo o período.
-    resto = resto_do_periodo(blocks, sblocos + ablocos, ini, fim, agora) if activo else None
+    # (7.5) Cópias dos blocos com janela na área dos textos não lidos: contam
+    # sempre no resto do período e na linha do tempo; nunca nas regiões acima.
+    copias = blocos_nao_lidos(blocks, nao_lidos, ini, fim)
+    r["blocos_nao_lidos"] = copias
+    r["areas_nao_lidas"] = nao_lidos
+    resto = (resto_do_periodo(blocks, sblocos + ablocos + copias, ini, fim, agora)
+             if activo else None)
     if resto:
         resto["por_regiao"] = [resto_da_regiao(resto, g) for g in regioes]
     r["resto"] = resto
@@ -7194,7 +7284,7 @@ def _estados_janelas(notas):
     return est
 
 
-def _janelas_do_motivo(c, region, blocos):
+def _janelas_do_motivo(c, region, blocos, nao_lidos=()):
     """Janelas ("09–11Z", …) a que o motivo classificado `c` se limita na
     zona, ou () se vale para todo o período. Conservador: () se não há
     blocos, se o fenómeno não tem janela própria (SIGMET, AIRMET ilegível,
@@ -7206,7 +7296,9 @@ def _janelas_do_motivo(c, region, blocos):
     rot = f'{c["origem"]} {lab}' if c.get("origem") else lab
     poly = region["polygon"]
     janelas = []
-    for b in blocos:
+    # (7.5) As cópias dos textos não lidos (janela_ambigua) contam sempre: o
+    # motivo delas fica em "Todo o período" na zona que tocam
+    for b in list(blocos) + list(nao_lidos or ()):
         r = _PHENOM_LABEL.get(b.phenomenon, b.phenomenon)
         if getattr(b, "origem", ""):
             r = f"{b.origem} {r}"
@@ -7227,7 +7319,7 @@ def _ordem_cronologica(janelas):
     return sorted(janelas, key=lambda j: int(j[:2]) + (24 if vira and int(j[:2]) < 12 else 0))
 
 
-def grupos_zona(region, notas=(), blocos=None):
+def grupos_zona(region, notas=(), blocos=None, nao_lidos=()):
     """(7.4) Motivos da zona agrupados pelas horas: [{"janelas": (…),
     "titulo": "09–11Z · já passou" | "Todo o período", "passou": bool,
     "motivos": [motivo classificado, …]}]. "Todo o período" primeiro; depois
@@ -7237,7 +7329,7 @@ def grupos_zona(region, notas=(), blocos=None):
     grupos = {}
     for m in region.get("reasons") or []:
         c = _com_info_sigmet(_com_info_base(classificar_motivo(m), ib), blocos)
-        js = tuple(_ordem_cronologica(_janelas_do_motivo(c, region, blocos)))
+        js = tuple(_ordem_cronologica(_janelas_do_motivo(c, region, blocos, nao_lidos)))
         grupos.setdefault(js, []).append(c)
     saida = []
     for js in sorted(grupos, key=lambda k: (bool(k), [int(j[:2]) for j in _ordem_cronologica(list(k))])):
@@ -7320,7 +7412,8 @@ def html_linha_tempo(tro, agora=None):
             f'<div class="gv-tl-x">{eixo}</div>')
 
 
-def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=None):
+def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=None,
+              nao_lidos=()):
     """(5.1) Painel da zona escolhida. (7.4, proposta B do Duarte) Em cima, a
     decisão de agora até ao fim da validade, em grande; por baixo, a linha do
     tempo (`tempo` = {"tro": linha_da_regiao, "agora", "fim", "activo"});
@@ -7331,7 +7424,7 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=
     tempo = tempo or {}
     agora = tempo.get("agora") if tempo.get("activo") else None
     fim = tempo.get("fim")
-    grupos = grupos_zona(region, notas, blocos)
+    grupos = grupos_zona(region, notas, blocos, nao_lidos)   # (7.5) r["blocos_nao_lidos"]
     pontos = _pontos_da_regiao(regions, region)
 
     # Decisão em destaque
@@ -7770,7 +7863,8 @@ if st.session_state.get("_active_gamet_text"):
                               dynamic_regions, annotate_window_notes(_reg_sel.get("notas"), start_dt),
                               resto_par(_r, regiao=_i_sel), _r.get("blocos"),
                               {"tro": linha_da_regiao(_r, _i_sel), "agora": _agora,
-                               "fim": _r.get("fim"), "activo": _r.get("activo")}),
+                               "fim": _r.get("fim"), "activo": _r.get("activo")},
+                              _r.get("blocos_nao_lidos") or ()),
                     unsafe_allow_html=True)
         st.subheader("Porquê · por fenómeno e zona")
         st.markdown(html_quadro(dynamic_regions, _ordem, _sel, wind_data, _r.get("blocos")),

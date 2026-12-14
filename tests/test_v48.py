@@ -613,12 +613,15 @@ def test_arquivo_manual_contra_4_7_6(eng, eng476):
         rn = eng.analisar_gamet(texto, "manual")
         rv = eng476.analisar_gamet(texto, "manual")
         if not conftest.linha_48(texto) and not conftest.cb_49(eng, texto):  # 4.9: test_v49.py
-            assert rn["avisos"] == rv["avisos"], f.name
+            # Redacção da 7.4.2 (nota "Ainda não está em vigor", depende da hora a
+            # que o teste corre) e da 7.5 (frase do "Campo não interpretado")
+            assert conftest.avisos_redaccao_742(rn["avisos"]) == rv["avisos"], f.name
             assert rn["por_dec"] == rv["por_dec"], f.name
             assert eng.nuvens_baixas_secn2(texto) == eng476.nuvens_baixas_secn2(texto)
         elif COM_LINHA.get(f.name) == "II":
             # Só a nota informativa da Secção II pode mudar
-            assert _sem_nota_secn2(rn["avisos"]) == _sem_nota_secn2(rv["avisos"]), f.name
+            assert _sem_nota_secn2(conftest.avisos_redaccao_742(rn["avisos"])) == \
+                _sem_nota_secn2(rv["avisos"]), f.name
             assert rn["por_dec"] == rv["por_dec"], f.name
         _nota_nunca_perde(eng, eng476, texto, f.name)
         n += 1
