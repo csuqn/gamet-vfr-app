@@ -1679,6 +1679,13 @@
    "inicio": "2026-12-13T21:00Z",
    "fim": "2026-12-14T03:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/12/20261214T0240Z_140300-140900_c0ecbfd0f0.txt",
+   "recolhido": "2026-12-14T02:40Z",
+   "inicio": "2026-12-14T03:00Z",
+   "fim": "2026-12-14T09:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
