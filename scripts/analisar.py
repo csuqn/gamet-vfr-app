@@ -14,7 +14,8 @@ parte do texto e a app dar GO em silêncio:
   5. subentradas com área geográfica não reconhecida, aplicadas a toda a
      FIR (3.4), e com cardinal solto antes de BTN, lidas de forma alargada
      (3.5);
-  6. regiões cuja decisão não bate com o cálculo directo ponto a ponto
+  6. coordenadas com algarismos a mais ("N OF N39300", 7.5.1);
+  7. regiões cuja decisão não bate com o cálculo directo ponto a ponto
      nos 52 aeródromos (o "oráculo" dos testes).
 
 Uso:
@@ -145,7 +146,16 @@ def analisar(eng, texto):
     # (6.1) Nome de campo que a app não conhece — o mesmo aviso do briefing.
     for p in eng.campos_desconhecidos(texto):
         r["alertas"].append(f"Campo desconhecido → {p}")
-    desc = palavras_desconhecidas(secn1)
+    # (7.5.1) Coordenada com algarismos a mais — o mesmo aviso do briefing, em
+    # vez de "Palavras desconhecidas: N39300".
+    escritas = set()
+    for c in eng.coordenadas_a_mais(texto):
+        escritas |= {e for e, _, _ in c["coords"]}
+        leitura = ", ".join(f"{e} lida como {lida}" if ok else f"{e} sem leitura possível"
+                            for e, lida, ok in c["coords"])
+        toda = "; conta em toda a FIR" if c["toda"] else ""
+        r["alertas"].append(f"Coordenada com algarismos a mais ({leitura}{toda}) → {c['texto']}")
+    desc = [p for p in palavras_desconhecidas(secn1) if p not in escritas]
     if desc:
         r["alertas"].append("Palavras desconhecidas: " + " ".join(desc))
     for nome, (la, lo) in eng.AERODROMES.items():

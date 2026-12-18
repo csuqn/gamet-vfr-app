@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.5"
+APP_VERSION = "7.5.1"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -1466,7 +1466,7 @@ def _semiplanos_gamet(line, base=None):
     return semis, resto
 
 
-def extract_polygon(line, leituras=None, base=None, graus=False, linhas=True):
+def extract_polygon(line, leituras=None, base=None, graus=False, linhas=True, uniao=True):
     """
     Área dos qualificadores geográficos da linha, recortada à FIR, ou None
     se não houver nenhum legível. `leituras` (lista, opcional) recebe a
@@ -1476,6 +1476,8 @@ def extract_polygon(line, leituras=None, base=None, graus=False, linhas=True):
     `graus=True` (só SIGMET/AIRMET, 4.6) aceita também coordenadas só com
     graus ("S OF N33" = 33°00'). `linhas=False` (4.8, uso interno): sem os
     "D OF LINE …" do GAMET — a leitura da 4.7.6 (garantia da Secção II).
+    `uniao=False` (7.5.1, uso interno): qualificadores sem área comum dão o
+    polígono vazio, em vez da união.
     """
     lat_q = _LAT_Q_GRAUS if graus else _LAT_Q
     lon_q = _LON_Q_GRAUS if graus else _LON_Q
@@ -1577,6 +1579,8 @@ def extract_polygon(line, leituras=None, base=None, graus=False, linhas=True):
         partes.append(_clean_poly(fir.intersection(box(x0, y0, lon, y1))))
         poly = _clean_poly(poly.intersection(partes[-1]))
 
+    if geo_found and poly.is_empty and not uniao:
+        return poly
     if geo_found and poly.is_empty and len(partes) > 1:
         # Qualificadores incompatíveis na mesma linha (ex.: "N OF N4000 AND
         # S OF N3800") dão intersecção vazia, o que faria o fenómeno
@@ -1603,6 +1607,33 @@ def extract_polygon(line, leituras=None, base=None, graus=False, linhas=True):
     if geo_found and leituras is not None:
         leituras.extend(lidas)
     return poly if geo_found else None
+
+
+# Coordenada com algarismos a mais num qualificador do GAMET (7.5.1, decisão do
+# Duarte a 18-dez-2026; GAMET real 171500/172100 de 17-dez-2026: "SIG CLD:N OF
+# N39300 LAN LCA BKN 002-004/012HFT AGL"). Os padrões acima lêem os primeiros
+# algarismos (N3930) e ignoram o resto em silêncio; "S OF N33900" ficava N3390,
+# fora da FIR, e o fenómeno desaparecia sem aviso (optimista). A leitura
+# mantém-se, sempre com o aviso "Coordenada com algarismos a mais"; se a área
+# ficar vazia ou os minutos não existirem, vale para toda a FIR (parse_gamet).
+# Só "N/S OF Nddddd…" (normal: N3930) e "E/W OF Wdddddd…" (normais: W00800 e
+# W0800). BTN, "D OF LINE" e os SIGMET/AIRMET não mudam.
+_COORD_MAIS_RE = re.compile(r"\b(?:[NS]\s+OF\s+(N\d{5,})|[EW]\s+OF\s+([WE]\d{6,}))")
+_COORD_MAIS_TOK_RE = re.compile(r"[NS]\d{5,}|[WE]\d{6,}")
+# As formas que a junção por AND de parse_gamet não apanha (até 5 algarismos):
+# o qualificador seguinte fica noutra linha ("N OF N393000 AND" + "E OF …").
+_COORD_MAIS_FIM_RE = re.compile(r"(?:N\d{6,}|[WE]\d{6,})(?:\s+AND)?\s*$")
+
+
+def _coords_a_mais(txt):
+    """[(escrita, lida, minutos existem)] das coordenadas com algarismos a mais
+    nos qualificadores N/S/E/W OF: ("N39300", "N3930", True)."""
+    out = []
+    for m in _COORD_MAIS_RE.finditer(txt):
+        c = m.group(1) or m.group(2)
+        lida = c[:5] if m.group(1) else c[:6]
+        out.append((c, lida, int(lida[-2:]) < 60))
+    return out
 
 # -------------------------------------------------
 # WIND PARSER — v25
@@ -2000,6 +2031,21 @@ def subentradas_alargadas(text):
     return alargadas
 
 
+def coordenadas_a_mais(text):
+    """
+    (7.5.1) Subentradas da Secção I com uma coordenada com algarismos a mais
+    ("N OF N39300"). Lista de dicts: "texto" ("CAMPO: conteúdo"), "coords"
+    [(escrita, lida, minutos existem)], "toda" ("" ou o motivo por que os
+    valores contam em toda a FIR: "minutos", "vazia", "ilegivel"), "nb" e
+    "nb_fir" (nº de valores lidos com essa área, e os que contam em toda a FIR),
+    "sups" (superfícies destes), "solta" (a coordenada ficou separada do resto
+    da área, que é a que conta).
+    """
+    coords = []
+    parse_gamet(text, coords_mais=coords)
+    return coords
+
+
 def campos_nao_interpretados(text):
     """
     Subentradas da Secção I com conteúdo (não NIL) que não geraram nenhum
@@ -2346,7 +2392,11 @@ def _domina(n, v):
 
 def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=False,
                 _areas42=None, _modo475=False, _modo476=False, _cb_solto=True,
-                relevo=None, _mt=True, nao_lidos=None):
+                relevo=None, _mt=True, nao_lidos=None, coords_mais=None, _coord=True):
+    # coords_mais (7.5.1): lista que recebe as subentradas com uma coordenada com
+    # algarismos a mais (ver `coordenadas_a_mais`). _coord=False: sem a regra, só
+    # no AIRMET sintético, que fica como na 7.5. As leituras das versões
+    # anteriores aplicam a regra: a garantia vale também para as áreas novas.
     # nao_lidos (7.5): lista que recebe, para cada texto de `sem_fenomeno` (na
     # mesma ordem), (texto, área): a área lida da subentrada ∩ a superfície
     # escrita; sem área própria legível (linha de abertura do campo sem
@@ -2626,10 +2676,27 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
                 avisos_pend.append((f"{sub['campo']}: {txt}", sub.get("item"),
                                     _area_sub(sub) if nao_lidos is not None else None))
 
+    def _ler_area(linha, lidas=None):
+        """(7.5.1) (área da linha, coordenadas com algarismos a mais, motivo de
+        valer toda a FIR ou "", a 7.5 dava área vazia). Sem coordenadas a mais
+        é `extract_polygon`."""
+        p = extract_polygon(linha, lidas, linhas=not _modo476)
+        cs = _coords_a_mais(linha) if _coord else []
+        if not cs:
+            return p, [], "", False
+        if p is None:
+            return None, cs, "ilegivel", False      # toda a FIR + aviso (3.4)
+        if not all(ok for _, _, ok in cs):
+            return FIR_POLYGON, cs, "minutos", p.is_empty
+        estrita = extract_polygon(linha, linhas=not _modo476, uniao=False)
+        if estrita is None or estrita.is_empty:
+            return FIR_POLYGON, cs, "vazia", p.is_empty
+        return p, cs, "", False
+
     def _area_40(comb, conteudo_c, antes):
         """Área que a 4.0 dava à linha inteira (antes da partição por
         "HH/HH MAR|LAN|COT"), e a sua superfície; None se vazia."""
-        p = extract_polygon(comb, linhas=not _modo476)
+        p, cs_c, *_ = _ler_area(comb)
         if p is None:
             p = (FIR_POLYGON if (_AREA_INI_RE.match(conteudo_c) or _DIAGONAL_RE.search(conteudo_c)
                                  or _lr(conteudo_c)
@@ -2641,11 +2708,17 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
         sp_c = surface_polygon(sup_c)
         if sp_c is not None:
             p = _clean_poly(p.intersection(sp_c))
+            if p.is_empty and cs_c:
+                p = _clean_poly(FIR_POLYGON.intersection(sp_c))     # (7.5.1)
             if p.is_empty:
                 return None, ""
         return p, sup_c
 
     area_40, sup_40 = None, ""
+    # (7.5.1) Coordenada com algarismos a mais de que vem a área em curso (dict
+    # de `coordenadas_a_mais`) e a que ficou sozinha na linha anterior:
+    # (nº da linha, dict, área, a 7.5 dava área vazia).
+    coord_atual, coord_pend = None, None
     sup_ant = (None, "")            # (4.3) (nº da linha, superfície) da parte anterior
     qual_ant = (None, "")           # (7.1) (nº da linha, LCA) da parte anterior
     mt_avisadas = set()             # (7.1) linhas com "MT ABV" em dúvida já avisadas
@@ -2669,6 +2742,13 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             b.linha = item_atual.get("linha", False)
             if item_atual.get("relevo") and not b.cb_solto:
                 b.relevo = item_atual["relevo"]
+        # (7.5.1) Valores lidos na área de uma coordenada com algarismos a mais
+        if item_atual.get("coord") and item_atual["nb"]:
+            c = item_atual["coord"]
+            c["nb"] += item_atual["nb"]
+            if item_atual["coord_toda"]:
+                c["nb_fir"] += item_atual["nb"]
+                c["sups"].add(item_atual["sup"])
         # (7.1) Parte "MT ABV …" sem nenhum valor lido: nunca em silêncio
         if (item_atual.get("relevo") and not item_atual["nb"] and not item_atual["desc"]
                 and sem_fenomeno is not None):
@@ -2748,6 +2828,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             current_linha = False
             current_window = ""            # reset janela temporal
             current_ambigua = False
+            coord_atual = None
             # Remover a keyword da linha para processar só o conteúdo
             content = re.sub(
                 r"^(SFC\s+VIS\s*:?|SIG\s+VIS\s*:?|VIS\s*:|SIG\s+CLD\s*:?|CLD\s*:|SIGWX\s*:?|TURB\s*:?|ICE\s*:?|MT\s+OBSC\s*:?|SFC\s+(?:WSPD|WIND)\s*:?|MTW\s*:|VA\s*:?)\s*",
@@ -2795,9 +2876,52 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
         # a cobrir a FIR inteira, transformando área nula em cobertura
         # total. Marca-se a área como vazia e o bloco é descartado.
         lidas = []
-        new_poly = extract_polygon(line, lidas, linhas=not _modo476)
+        new_poly, cs_linha, cs_toda, cs_vazia = _ler_area(line, lidas)
+        coord_linha = None
+        if cs_linha:
+            # (7.5.1) O texto do aviso é a linha toda (a parte, se não for a 1.ª)
+            txt_c = content475
+            if k_parte == 0:
+                txt_c = lines[n_linha]
+                if new_state:
+                    txt_c = txt_c[len(campo_txt):].lstrip().lstrip(":").strip()
+            coord_linha = {"texto": f"{campo_txt}: {txt_c}", "coords": cs_linha,
+                           "toda": cs_toda, "nb": 0, "nb_fir": 0, "sups": set(),
+                           "solta": False}
+        if coord_pend and not (coord_pend[0] == n_linha - 1 and k_parte == 0 and not new_state
+                               and (new_poly is not None or cs_toda)):
+            coord_pend = None
+        if coord_pend:
+            # "S OF N339000 AND" + "E OF W00800 BKN …": a junção por AND só
+            # conhece até 5 algarismos e o resto da área ficou nesta linha. Como
+            # na 7.5 conta só a área desta linha (maior do que a intersecção),
+            # excepto se a da coordenada não existir ou não houver área comum.
+            _, ant, area_ant, vazia_ant = coord_pend
+            if vazia_ant and sub is not None:
+                sub["descartada"] = True        # como na 7.5: sem outro aviso
+            if coord_linha:
+                ant["coords"] = ant["coords"] + coord_linha["coords"]
+                ant["toda"] = ant["toda"] or coord_linha["toda"]
+            ant["texto"] = f"{ant['texto']} {content475}"
+            ant["solta"] = True
+            coord_linha = ant
+            if new_poly is not None:
+                comum = _clean_poly(new_poly.intersection(area_ant))
+                if comum.is_empty:
+                    ant["toda"] = ant["toda"] or "vazia"
+                if ant["toda"]:
+                    new_poly = comum = FIR_POLYGON
+        elif coord_linha and coords_mais is not None:
+            coords_mais.append(coord_linha)
+        area_pend = comum if coord_pend and new_poly is not None else new_poly
+        coord_pend = None
+        if (cs_linha and area_pend is not None and _COORD_MAIS_FIM_RE.search(content)
+                and all(_SO_AREA_TOK_RE.fullmatch(t) or _COORD_MAIS_TOK_RE.fullmatch(t)
+                        for t in re.findall(r"[^\s:,;.=]+", content))):
+            coord_pend = (n_linha, coord_linha, area_pend, cs_vazia)
         if new_poly is not None:
             current_polygon = new_poly
+            coord_atual = coord_linha
             # (4.8) Área de um "D OF LINE …" (lido: senão new_poly seria None)
             current_linha = bool(_lr(line))
             # Cardinal solto antes de BTN (3.5): área alargada, com aviso
@@ -2817,6 +2941,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             # dois limites iguais (4.5.2), em qualquer posição, também.
             current_polygon = FIR_POLYGON
             current_linha = False
+            coord_atual = coord_linha
             # (4.8) "ENTIRE FIR EXC N OF LINE …": com LINE avisa sempre
             if sem_area is not None and (not _ENTIRE_FIR_RE.match(content) or _lr(content)):
                 sem_area.append(f"{campo_txt}: {content475}")
@@ -2826,6 +2951,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             # alternativa "área da subentrada anterior ∩ superfície".
             current_polygon = FIR_POLYGON
             current_linha = False
+            coord_atual = None
         # (4.3) Parte de uma linha cortada por uma janela só com valores
         # ("09/11 MAR 0800M FG 13/15 2000M BR"): fica na área da subentrada que
         # a linha já tinha, com a superfície da parte anterior.
@@ -2907,12 +3033,29 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             sp = surface_polygon(surface)
             if sp is not None:
                 poly = _clean_poly(poly.intersection(sp))
+                if poly.is_empty and coord_atual is not None:
+                    # (7.5.1) Coordenada com algarismos a mais e nada da
+                    # superfície escrita nessa área: toda a FIR ∩ superfície
+                    coord_atual["toda"] = coord_atual["toda"] or "vazia"
+                    current_polygon = FIR_POLYGON
+                    poly = _clean_poly(FIR_POLYGON.intersection(sp))
+                    if poly.is_empty:
+                        poly, surface = FIR_POLYGON, ""
+        coord_toda = coord_atual is not None and bool(coord_atual["toda"])
+        item_atual.update(coord=coord_atual, coord_toda=coord_toda, sup=surface)
 
         # (7.1) "MT ABV nnnHFT AMSL …": a área da subentrada ∩ superfície ∩ as
         # quadrículas de relevo ≥ limiar; o LCA só se vier escrito depois (o da
         # linha qualifica o 1.º valor: leitura conservadora). O nível do MT ABV
         # não é valor (no SIG CLD a 7.0 lia-o como base AMSL). Intersecção vazia
         # → como na 7.0 (a área, o LCA da linha e o texto todo), com aviso.
+        if mt_lim is not None and coord_toda:
+            # (7.5.1) Área desconhecida: o valor do "MT ABV" conta em toda ela,
+            # sem o recorte do relevo e sem o LCA da linha (o recorte ou o LCA
+            # podiam ser mais permissivos do que a leitura da 7.5)
+            if relevo is not None:
+                relevo.append(("duvida", campo_txt, content, None))
+            mt_lim = None
         if mt_lim is not None and not poly.is_empty:
             p_mt = _clean_poly(poly.intersection(_relevo_acima(mt_lim)))
             if p_mt.is_empty:
@@ -3115,7 +3258,9 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             cb_ini = None
             cb_janela = False   # (6.0.1) o CB abre a sua parte com janela própria
             mcb = _CB_GRUPO_RE.search(content) if _cb_solto else None
-            if mcb and not poly.buffer(1e-9).contains(FIR_POLYGON):
+            # (7.5.1) Também com toda a FIR por causa de uma coordenada com
+            # algarismos a mais: a área escrita existe, só não se sabe qual.
+            if mcb and (coord_toda or not poly.buffer(1e-9).contains(FIR_POLYGON)):
                 toks = [t for t in re.findall(r"[^\s:,;.=]+", content[:mcb.start()])
                         if re.search(r"[A-Z0-9]", t)]
                 if any(not _SO_AREA_TOK_RE.fullmatch(t) for t in toks):
@@ -4949,7 +5094,8 @@ def ler_airmet(texto, ref=None):
             # 0/1000FT"). Só no AIRMET — no GAMET podia ser uma janela "06/".
             cont = re.sub(r"(?<![\d/])(\d{1,2})(?=\s*/)", lambda x: x.group(1).zfill(3), cont)
         # (7.1) Sem os cortes por "MT ABV": o AIRMET fica como na 7.0
-        blocos_c, *_ = parse_gamet(f"SECN I {campo}: {' '.join(cont.split())}", _mt=False)
+        blocos_c, *_ = parse_gamet(f"SECN I {campo}: {' '.join(cont.split())}", _mt=False,
+                                   _coord=False)
         # (7.0, revisor do PR #66) O GO COND. é só para o GAMET e os SIGMETs
         # (decisão do Duarte): um AIRMET com TURB/ICE/MTW SEV fica NO-GO como
         # na 6.1 — a camada deixa de ser só "ABV FLnnn".
@@ -5689,7 +5835,11 @@ def nuvens_baixas_secn2(texto):
     sem_area = []
     texto_cld = f"{cab} SECN I SIG CLD:{conteudo} SECN II"
     # (7.1) Sem os cortes por "MT ABV": a nota fica como na 7.0 (nunca perde bases)
-    blocos, *_ = parse_gamet(texto_cld, sem_area, _cb_solto=False, _mt=False)
+    # (7.5.1) Coordenada com algarismos a mais que deu toda a FIR: a nota diz que
+    # a área não foi reconhecida (como uma área ilegível)
+    coords = []
+    blocos, *_ = parse_gamet(texto_cld, sem_area, _cb_solto=False, _mt=False,
+                             coords_mais=coords)
     # (4.8, revisor do PR #45) Garantia da nota: com "LINE" no campo, cada
     # base fica com a área da 4.8 unida com a que a 4.7.6 dava à mesma base
     # (fenómeno e valor), e uma base da 4.7.6 sem nenhuma igual na 4.8 entra
@@ -5735,16 +5885,56 @@ def nuvens_baixas_secn2(texto):
             continue
         # área_lida=False: alguma linha do campo ficou sem área (toda a FIR, 3.4)
         saida.append((b.value, "AGL" if b.phenomenon == "BASE_AGL" else "AMSL",
-                      b.window, b.surface, pontos, not sem_area,
+                      b.window, b.surface, pontos,
+                      not sem_area and not any(c["toda"] for c in coords),
                       "LCA" in (b.qualifier or "")))
     return conteudo, saida
+
+
+def _txt_coords(coords):
+    """(7.5.1) "`N39300` lida como **N3930**", para cada coordenada."""
+    return "; ".join(
+        f"`{c}` lida como **{lida}**" if ok else
+        f"`{c}` não tem leitura possível ({lida} teria {lida[-2:]} minutos)"
+        for c, lida, ok in dict.fromkeys(coords))
+
+
+def avisos_coordenadas(coords):
+    """(7.5.1, decisão do Duarte a 18-dez-2026) Avisos das coordenadas com
+    algarismos a mais da Secção I (`coordenadas_a_mais`): o texto, o que foi
+    escrito, como foi lido e onde os valores contam."""
+    av = []
+    for c in coords:
+        sups = sorted(c["sups"])
+        onde = ("" if not sups or "" in sups else
+                " (só sobre " + " e ".join(_SURFACE_LABEL.get(s, s) for s in sups) + ")")
+        if not c["nb"]:
+            efeito = "A app não leu nenhum valor nessa área"
+        elif c["toda"]:
+            porque = {"minutos": "", "ilegivel": "O resto da área não foi lido: "}.get(
+                c["toda"], "Com essa leitura a área fica vazia ou fora da área do GAMET: ")
+            # Parte da linha pode ter área com essa leitura ("E OF W006300 LAN …
+            # MAR …": só o MAR fica sem área)
+            quais = "os valores" if c["nb_fir"] == c["nb"] else "os valores sem área"
+            efeito = (f"{porque}{quais} contam em **toda a FIR**{onde}"
+                      + ("" if c["nb_fir"] == c["nb"] else "; os outros contam com essa leitura"))
+        elif c["solta"]:
+            efeito = ("A coordenada ficou separada do resto da área: a decisão conta só com "
+                      "as outras coordenadas da linha (área maior)")
+        else:
+            efeito = "A decisão conta com essa leitura"
+        av.append(("aviso", f"⚠️ **Coordenada com algarismos a mais** — «`"
+                            f"{c['texto'].replace('`', '')}`»: {_txt_coords(c['coords'])}. "
+                            f"{efeito[0].upper()}{efeito[1:]}. Confirma no texto do GAMET "
+                            "onde se aplica."))
+    return av
 
 
 def _aviso_nuvens_baixas(texto):
     conteudo, nuvens = nuvens_baixas_secn2(texto)
     if not nuvens:
         return None
-    linhas, por_ler = [], False
+    linhas, por_ler, cs = [], False, _coords_a_mais(conteudo)   # (7.5.1)
     for base, ref, janela, sup, pontos, lida, lca in nuvens:
         por_ler = por_ler or not lida
         quando = f", {janela}" if janela else ""
@@ -5770,6 +5960,8 @@ def _aviso_nuvens_baixas(texto):
             "AMSL, a menos de 500 ft do relevo mais alto da quadrícula:\n\n" + "\n".join(linhas)
             + ("\n\n⚠️ Uma linha deste campo tem **área não reconhecida** e foi lida "
                "como **toda a FIR** — confirma no texto onde se aplica." if por_ler else "")
+            + (f"\n\n⚠️ Coordenada com **algarismos a mais** neste campo: {_txt_coords(cs)}. "
+               "Confirma no texto onde se aplica." if cs else "")
             + f"\n\nTexto: `{conteudo.replace('`', '')}`")
 
 
@@ -6065,8 +6257,10 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                                 "VALIDADE**: os dados podem estar desactualizados."))
 
     sem_area, alargadas, sem_fenomeno, relevo, nao_lidos = [], [], [], [], []
+    coords_mais = []
     blocks, fz, qnh, wind = parse_gamet(texto, sem_area, alargadas, sem_fenomeno,
-                                        relevo=relevo, nao_lidos=nao_lidos)
+                                        relevo=relevo, nao_lidos=nao_lidos,
+                                        coords_mais=coords_mais)
     has_sigmet, sigmet_text = extract_sigmet_applicable(texto)
     # Falhar em voz alta (3.9, pedido do Duarte a 21-out-2026): subentrada da
     # Secção I com conteúdo que não gerou nenhum fenómeno — quase sempre uma
@@ -6100,6 +6294,7 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                             f"solto antes de BTN: lido como **{leitura}** (inclui a faixa "
                             "BTN). Confirma no texto do GAMET onde se aplica."))
     av.extend(avisos_relevo(relevo, blocks))
+    av.extend(avisos_coordenadas(coords_mais))
 
     if fonte == "arquivo_hist":
         av.append(("aviso", "📚 **GAMET DO ARQUIVO — não é o GAMET actual.** Serve para rever "

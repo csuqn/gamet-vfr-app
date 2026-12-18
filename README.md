@@ -293,6 +293,10 @@ Algarve não afecta Lisboa.
   `NW OF W00800` ou `NE OF LINE …`, coordenadas só com graus como `N38`, uma
   linha quase paralela à direcção indicada, ou uma linha com `EXC`/`OR`) são
   aplicadas a **toda a FIR**, com um aviso "Área não reconhecida".
+- **Coordenadas com algarismos a mais** (gralha do IPMA, ex.: `N OF N39300`) são
+  lidas pelos primeiros algarismos (N3930), sempre com um aviso para confirmar.
+  Se essa leitura não for possível ou não der nenhuma área, o fenómeno conta em
+  toda a FIR.
 - **Estuários** (Tejo, Minho) contam como terra para efeitos de `MAR`/`LAN`.
 - **A faixa costeira** (`COT`) usa 10 km para cada lado da costa; a OACI não
   fixa uma largura.
@@ -313,7 +317,7 @@ Algarve não afecta Lisboa.
 
 ## 10. Qualidade e testes
 
-- **3097 testes automáticos** cobrem a leitura do texto, a geometria, as
+- **3159 testes automáticos** cobrem a leitura do texto, a geometria, as
   decisões, os dados aeronáuticos e a app completa. Cada erro alguma vez
   encontrado tem um teste que impede que volte a aparecer.
 - **Verificação cruzada:** em centenas de GAMETs gerados, a decisão de cada
@@ -333,7 +337,7 @@ Algarve não afecta Lisboa.
 pip install -r requirements.txt -r requirements-dev.txt
 streamlit run app.py               # a app principal (Streamlit)
 cd nicegui_app && python main.py   # a versão de reserva (NiceGUI), http://localhost:8080
-python3 -m pytest                  # os testes (3097)
+python3 -m pytest                  # os testes (3159)
 ```
 
 | Ficheiro / pasta | Conteúdo |
