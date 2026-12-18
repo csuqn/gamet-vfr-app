@@ -496,6 +496,46 @@ Três pormenores que já causaram erros reais:
   15-nov-2026, 130 GAMETs): **0 mais permissivas**, 494 mais severas em 26
   GAMETs (468 MARGINAL → NO-GO, 26 GO → MARGINAL).
 
+- **Coordenada com algarismos a mais** (`N OF N39300`; 7.5.1, opção 1 do Duarte a
+  18-dez-2026; limiares iguais; GAMET real 171500/172100 de 17-dez-2026: `SIG
+  CLD:N OF N39300 LAN LCA BKN 002-004/012HFT AGL`). Só nos qualificadores do GAMET
+  `N/S OF Nddddd…` (normal: 4 algarismos) e `E/W OF Wdddddd…` (normais: `W00800`
+  e `W0800`) — `_COORD_MAIS_RE`, `_coords_a_mais`. Até à 7.5 liam-se os primeiros
+  algarismos (N3930) e o resto era ignorado em silêncio; com `S OF N33900` (N3390)
+  a área caía fora da FIR e o fenómeno desaparecia sem aviso (GO em vez de NO-GO).
+  Agora a leitura mantém-se, sempre com o aviso "**Coordenada com algarismos a
+  mais**" (`avisos_coordenadas`, etiqueta "verificar": o texto, o que foi escrito,
+  como foi lido, onde conta). Os valores contam em **toda a FIR** (∩ a superfície
+  escrita), e o aviso di-lo, se os minutos lidos forem ≥ 60, ou se a área ficar
+  vazia: fora da FIR, **sem área comum** com os outros qualificadores da linha (não
+  a união da regra geral: `extract_polygon(…, uniao=False)`), ou sem nada da
+  superfície escrita, também numa parte ou linha que herda a área (`coord_atual`;
+  na mesma linha, as partes que têm área ficam com a leitura). `_ler_area` (em
+  `parse_gamet`) aplica a regra também nas leituras `_modo42/475/476`, para a
+  garantia valer nas áreas novas. Pormenores conservadores: um CB colado a outra
+  nuvem continua em toda a FIR e todo o período (a toda a FIR por esta regra não
+  conta como área escrita); o valor de um `MT ABV` conta em toda a área, sem o
+  recorte do relevo e sem o LCA da linha; com 6+ algarismos numa latitude, ou
+  qualquer longitude a mais, a junção por AND não junta o qualificador seguinte
+  (`N OF N393000 AND E OF W00800`) e conta, como na 7.5, só a área da linha
+  seguinte (maior do que a intersecção) — o aviso di-lo —, ou toda a FIR se a da
+  coordenada não existir ou não houver área comum (`coord_pend`). Como até à
+  7.5, uma coordenada a mais não é um termo de área para `_SO_AREA_TOK_RE`: a
+  janela/superfície a seguir parte a linha, e um `N OF N39300 ISOL TCU/CB` conta
+  em toda a FIR (4.9) — mais severo, fica. **Não mudam**: coordenadas normais (um
+  `S OF N3390` de 4 algarismos continua a ser descartado em silêncio), `BTN` (a
+  mais no 1.º limite → a área não se lê; no 2.º, `BTN N3800 AND N39300`, lê-se
+  N3930 sem aviso do briefing: o `analisar.py` continua a dar "Palavras
+  desconhecidas"), `D OF LINE` e os SIGMET/AIRMET (`_coord=False` no AIRMET
+  sintético; um `S OF N33900` aí continua a dar "fora da área do GAMET"). Secção
+  II: a mesma leitura (a nota nunca perde bases) e uma frase na nota, sem aviso
+  próprio. `scripts/analisar.py`: alerta "Coordenada com algarismos a mais (N39300
+  lida como N3930) → …" em vez de "Palavras desconhecidas". No GAMET real as
+  decisões não mudam (32 NO-GO, 20 MARGINAL). Contra a 7.5
+  (`tests/referencia/app_7_5.py`, cópia fixa do `app.py` do main c9119ad; não
+  editar; `test_v751.py`): `comparar_versoes.py` no arquivo a 18-dez-2026 (256
+  GAMETs, com e sem `--indice`): 0 mais permissivas, 0 mais severas.
+
 Não há sectores fixos. A app teve 3 sectores (Norte/Centro/Sul) até à v17;
 foram substituídos por geometria dinâmica porque marcavam um sector
 inteiro como NO-GO quando só uma fatia estava afectada — Bragança e Porto
@@ -1186,7 +1226,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3097 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 33 do `test_v73.py` + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3068 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3159 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 82 do `test_v751.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3130 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1606,6 +1646,17 @@ python3 -m pytest
   grelha; `arquivo_hist`) e 60 casos gerados a 4 horas — principal idêntica,
   resto e linha do tempo nunca menos severos, mais severos só em A, no interior
   de A igual ao pior caso. Outras sementes: `GAMET_SEMENTE=n GAMET_CASOS=150`
+- `tests/test_v751.py` — coordenada com algarismos a mais (7.5.1): GAMET real
+  171500 (52 pontos iguais à 7.5, 32 NO-GO / 20 MARGINAL, só mais o aviso;
+  `analisar.py`); `S OF N33900` e minutos ≥ 60, fora da FIR, longitudes,
+  superfície, duas coordenadas (sem área comum → toda a FIR; separadas pela
+  junção por AND), herança, janelas, CB colado, `MT ABV`, texto não lido, Secção
+  II, PSYS; formas normais, BTN, `D OF LINE` e SIGMET/AIRMET iguais à 7.5;
+  Streamlit; contra o motor da **7.5** (`tests/referencia/app_7_5.py`): arquivo
+  congelado idêntico (manual e `arquivo_hist`), 80 casos gerados com coordenadas
+  a mais nunca mais permissivos (52 pontos e grelha; principal, resto e linha do
+  tempo; cada bloco da 7.5 dominado) e 60 sem elas idênticos. Outras sementes:
+  `GAMET_SEMENTE=n GAMET_CASOS=250`
 - `tests/test_arquivo_congelado.py` — arquivo congelado: corte pelo carimbo do
   nome (fronteira, sem carimbo), cópia só até ao corte (gamets, sigmets,
   índice; o real intacto), sem arquivo, e os testes lêem exactamente a cópia
