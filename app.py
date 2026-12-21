@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.5.1"
+APP_VERSION = "7.6"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -2014,6 +2014,8 @@ def leituras_relevo(text):
     (tipo, campo, texto, limiar) — tipo "ok" (o que vem depois só nas
     quadrículas de relevo ≥ limiar), "duvida" (SFC VIS que não se lê com
     segurança: fica como na 7.0) ou "outro" (outro campo: fica como na 7.0).
+    Desde a 7.6 "ok" inclui as linhas da SFC VIS e do SIG CLD com o "MT ABV"
+    logo a seguir à área (`_mt_inicio`): o texto é a linha inteira.
     """
     relevo = []
     parse_gamet(text, relevo=relevo)
@@ -2360,6 +2362,107 @@ def _relevo_acima(limiar):
     return _clean_poly(unary_union(caixas).intersection(FIR_POLYGON))
 
 
+# "MT ABV nnnHFT AMSL" logo a seguir à área (7.6, decisão do Duarte a
+# 21-dez-2026; GAMETs reais 190900, 191500, 192100, 200300 e 200900 de
+# 19/20-dez-2026: "SFC VIS:… N OF N3900 MT ABV 050HFT AMSL LCA 0400-1000M SN/FG",
+# "SIG CLD:… N OF N3900 MT ABV 050HFT AMSL LCA BKN 002-008/010HFT AGL"). Até à
+# 7.5.1 os valores valiam em toda a área (com aviso) e no SIG CLD o nível do
+# "MT ABV" era lido como base. Agora, na SFC VIS e no SIG CLD, a linha inteira
+# conta só na área ∩ superfície ∩ quadrículas com MEF ≥ limiar. A linha não é
+# partida: as linhas sem área que a seguem continuam com a área da subentrada.
+# Só esta forma: [campo] [HH/HH] área e/ou superfície + MT ABV + lista branca.
+_MT_LAT = r"N\d{2}[0-5]\d"
+_MT_LON = r"[WE]\d{2,3}[0-5]\d"
+_MT_QUAL = (rf"(?:[NS]\s+OF\s+{_MT_LAT}|[EW]\s+OF\s+{_MT_LON}"
+            rf"|BTN\s+{_MT_LAT}{_BTN_SEP}{_MT_LAT}|BTN\s+{_MT_LON}{_BTN_SEP}{_MT_LON}"
+            rf"|[NSEW]\s+OF\s+LINE\s+(?:{_MT_LAT}\s*{_MT_LON}\s*-\s*)+{_MT_LAT}\s*{_MT_LON})(?![\w])")
+_MT_ANTES_RE = re.compile(
+    r"(?:(?P<h1>\d{2})/(?P<h2>\d{2})\s+)?"
+    rf"(?P<area>{_MT_QUAL}(?:\s+(?:AND\s+)?{_MT_QUAL})*)?"
+    rf"(?:(?:(?<=\w)\s+(?:AND\s+)?)?(?P<sup>{_SUP_SEQ}))?\s*")
+# O que vem depois, em SIG CLD: bases com a quantidade escrita, LCA e pontuação
+_MT_CLD_SEP_RE = re.compile(r"(?:[\s,;.=]|\bLCA\b)*")
+_MT_CLD_QTD_RE = re.compile(
+    r"(?:[\s,;.=]|\bLCA\b)*(?P<q>(?:FEW|SCT|BKN|OVC)(?:\s*/\s*(?:FEW|SCT|BKN|OVC))*)\s*")
+# Fim da linha anterior que pode pertencer à área desta (na dúvida, não se lê)
+_MT_ANT_FIM_RE = re.compile(r"(?:\b(?:AND|OR|EXC\w*)|\d{2}/\d{2}\s+" + _SUP_SEQ + r")\W*$")
+
+
+def _mt_cld_lista_branca(resto):
+    """(7.6) True se `resto` (depois do "MT ABV …" em SIG CLD) é só uma ou mais
+    bases de nuvem lidas por `_CLD_BASE_RE` com a quantidade escrita, em AGL ou
+    sem referência, LCA e pontuação, com pelo menos uma BKN/OVC."""
+    pos, forte = 0, False
+    for m in _CLD_BASE_RE.finditer(resto):
+        q = _MT_CLD_QTD_RE.fullmatch(resto, pos, m.start())
+        if not q or m.group("ref") == "AMSL":
+            return False
+        forte = forte or bool(re.search(r"BKN|OVC", q.group("q")))
+        pos = m.end()
+    return forte and bool(_MT_CLD_SEP_RE.fullmatch(resto, pos))
+
+
+def _mt_inicio(linha, campo, anterior=None, linhas=True):
+    """
+    (7.6) Limiar (pés) de um "MT ABV nnnHFT AMSL" logo a seguir à área (ver
+    acima) ou None se a linha não tem exactamente essa forma — fica então como
+    na 7.5.1. `campo`: "VIS" ou "CLD"; `anterior`: a linha anterior do texto;
+    `linhas`: ver `extract_polygon`. Também None se o limiar é ilegível, se a
+    área não tem nada em comum com a superfície ou com o relevo, ou se a linha
+    anterior pode trazer parte da área desta.
+    """
+    ms = list(_MT_ABV_RE.finditer(linha))
+    if campo not in ("VIS", "CLD") or len(ms) != 1:
+        return None
+    mo = _MT_ABV_OK_RE.match(linha, ms[0].start())
+    if not mo:
+        return None
+    limiar = int(mo.group(1)) * 100 if mo.group(1) else int(mo.group(2))
+    mc = _CAMPO_LINHA_RE.match(linha)
+    antes = linha[mc.end() if mc else 0:mo.start()].lstrip()
+    ma = _MT_ANTES_RE.fullmatch(antes)
+    if not ma or not (ma.group("area") or ma.group("sup")):
+        return None
+    if ma.group("h1") and (int(ma.group("h1")) > 24 or int(ma.group("h2")) > 24):
+        return None
+    if not mc:
+        # Só a superfície, sem janela, não abre subentrada: herdaria a área
+        if not (ma.group("area") or ma.group("h1")):
+            return None
+        ant = anterior or ""
+        mca = _CAMPO_LINHA_RE.match(ant)
+        toks = [t for t in re.findall(r"[^\s:,;.=]+", ant[mca.end() if mca else 0:])
+                if re.search(r"[A-Z0-9]", t)]
+        if (_MT_ANT_FIM_RE.search(ant) or _COORD_MAIS_FIM_RE.search(ant)
+                or (toks and all(_SO_AREA_TOK_RE.fullmatch(t) or _COORD_MAIS_TOK_RE.fullmatch(t)
+                                 for t in toks))):
+            return None
+    resto = linha[mo.end():]
+    if campo == "CLD":
+        if not _mt_cld_lista_branca(resto):
+            return None
+    else:
+        # Nenhum valor fora do intervalo lido (100–9999 m): perdia-se
+        for m in _MT_VIS_VALOR_RE.finditer(resto):
+            nums = [int(g) for g in m.groups() if g]
+            if nums and min(nums) < (101 if m.group(0).startswith("BLW") else 100):
+                return None
+        if not _mt_vis_lista_branca(resto):
+            return None
+    area = FIR_POLYGON
+    if ma.group("area"):
+        area = extract_polygon(ma.group("area"), linhas=linhas, uniao=False)
+        if area is None or area.is_empty:
+            return None
+    if ma.group("sup"):
+        sup = "/".join(x for x in ("COT", "LAN", "MAR") if re.search(rf"\b{x}\b", ma.group("sup")))
+        area = _clean_poly(area.intersection(surface_polygon(sup)))
+    # (uma lasca numérica na fronteira de uma quadrícula conta como vazio)
+    if area.is_empty or _clean_poly(area.intersection(_relevo_acima(limiar))).area < 1e-6:
+        return None
+    return limiar
+
+
 def _domina(n, v):
     """O bloco `n` (4.3) é pelo menos tão severo como o `v` (4.2): mesmo
     fenómeno, valor igual ou pior, LCA só se `v` também o era, área que
@@ -2530,17 +2633,27 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
     # e vai para mt_duvida (aviso).
     # (7.1, revisor do PR #70) Só na SFC VIS: noutro campo a linha fica como
     # na 7.0, com aviso (mt_duvida guarda o tipo: "duvida" ou "outro").
-    mt_linhas, mt_duvida = {}, {}
+    # (7.6) "MT ABV …" logo a seguir à área (`_mt_inicio`; SFC VIS e SIG CLD):
+    # a linha não é partida, o limiar fica em mt_inicio. As leituras das versões
+    # anteriores fazem o mesmo, para a garantia não anular a área.
+    mt_linhas, mt_duvida, mt_inicio = {}, {}, {}
     if _mt:
-        novas, campo_l = [], None
+        novas, campo_l, l_ant = [], None, None
         for l in lines:
             if re.match(r"SFC\s+VIS|SIG\s+VIS|VIS\s*:", l):
                 campo_l = "VIS"
+            elif re.match(r"SIG\s+CLD|CLD\s*:", l):
+                campo_l = "CLD"
             elif re.match(r"SIG\s+CLD|CLD\s*:|SIGWX|TURB|ICE|MT\s+OBSC|SFC\s+(?:WSPD|WIND)\b"
                           r"|MTW\s*:|VA\b|SECN\s+I\b|SIGMET", l):
                 campo_l = re.match(r"\S+", l).group(0)
             c = _corte_mt(l, campo_l)
-            if c in ("duvida", "outro"):
+            lim_ini = (_mt_inicio(l, campo_l, l_ant, linhas=not _modo476)
+                       if c in ("duvida", "outro") else None)
+            l_ant = l
+            if lim_ini is not None:
+                mt_inicio[len(novas)] = lim_ini
+            elif c in ("duvida", "outro"):
                 mt_duvida[len(novas)] = c
             elif c is not None and l[:c[0]].strip():
                 novas.append(l[:c[0]].rstrip())
@@ -3077,6 +3190,19 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
                 item_atual["mt_txt"] = f"{campo_txt}: {line}"
                 if relevo is not None:
                     relevo.append(("ok", campo_txt, line, mt_lim))
+
+        # (7.6) "N OF N3900 MT ABV 050HFT AMSL LCA …": a linha inteira só nas
+        # quadrículas de relevo ≥ limiar (`_mt_inicio` já verificou a área). O
+        # nível não é valor (no SIG CLD era lido como base AMSL). A área da
+        # subentrada (current_polygon) não muda.
+        if n_linha in mt_inicio:
+            lim_ini = mt_inicio[n_linha]
+            poly = _clean_poly(poly.intersection(_relevo_acima(lim_ini)))
+            content = _MT_ABV_OK_RE.sub(" ", content, count=1)
+            item_atual["relevo"] = lim_ini
+            item_atual["mt_txt"] = f"{campo_txt}: {content475}"
+            if relevo is not None:
+                relevo.append(("ok", campo_txt, line, lim_ini))
 
         # Parte de uma linha partida por "HH/HH MAR|LAN|COT" (4.1): nunca com
         # menos área do que a 4.0 dava à linha inteira (ex.: "09/11 MAR …
@@ -6164,12 +6290,18 @@ def linha_da_regiao(r, i):
     return saida
 
 
+# (7.6) Texto próprio do aviso da linha com "MT ABV" logo a seguir à área: é por
+# ele que `aviso_visivel` o deixa sempre aberto.
+_FRASE_MT_76 = "esta linha **entra na decisão**,"
+
+
 def avisos_relevo(relevo, blocos):
     """
     (7.1) Avisos das leituras de "MT ABV nnnHFT AMSL …" (`parse_gamet(…,
     relevo=…)`). Lido: tipo "aviso" — muda onde o valor conta, por isso
     "entra na decisão" (etiqueta "conta para a decisão"), com os aeródromos
-    abrangidos e a ressalva da nota AMSL da 4.4 (o MEF é o relevo mais alto da
+    abrangidos (na forma da 7.6 a linha inteira, com o aviso sempre aberto, ver
+    `aviso_visivel`) e a ressalva da nota AMSL da 4.4 (o MEF é o relevo mais alto da
     quadrícula, não a pista). Em dúvida: "Área não reconhecida" — o valor fica
     na área da subentrada, como na 7.0.
     """
@@ -6189,6 +6321,11 @@ def avisos_relevo(relevo, blocos):
                                 "aplica."))
             continue
         polys = [b.polygon for b in blocos if b.relevo == limiar and b.parte == txt]
+        # (7.6) "MT ABV" logo a seguir à área: a linha inteira conta só no
+        # relevo (na forma da 7.1 a parte lida começa pelo "MT ABV")
+        inteira = not _MT_ABV_RE.match(txt)
+        if inteira and txt.startswith(campo):
+            t = f"{campo}: {txt[len(campo):].lstrip(' :')}".replace("`", "")
         area = unary_union(polys) if polys else Polygon()
         cod = []
         for nome, (la, lo) in AERODROMES.items():
@@ -6197,6 +6334,13 @@ def avisos_relevo(relevo, blocos):
                 cod.append(c.group(1) if c else nome)
         alvo = (f"aeródromos abrangidos: {', '.join(cod)}" if cod
                 else "nenhum dos aeródromos da lista")
+        if inteira:
+            av.append(("aviso", f"⛰️ **Valor só junto ao relevo** — «`{t}`»: {_FRASE_MT_76} "
+                                f"dentro da área escrita, só nas quadrículas com relevo mais "
+                                f"alto (MEF) ≥ **{limiar} ft** — junto às serras, não "
+                                f"necessariamente na pista; {alvo}. Fora delas esta linha "
+                                "não conta."))
+            continue
         av.append(("aviso", f"⛰️ **Valor só junto ao relevo** — «`{t}`»: o que vem depois "
                             f"do `MT ABV` **entra na decisão** só nas quadrículas com "
                             f"relevo mais alto (MEF) ≥ **{limiar} ft**, sem o LCA da "
@@ -7892,9 +8036,12 @@ def etiqueta_aviso(tipo, md):
 def aviso_visivel(tipo, md):
     """(5.1) Avisos que ficam sempre abertos (não vão para "A ter em conta"):
     os de erro, GAMET fora da validade e GAMET do arquivo (não é o actual).
-    (7.4.2) Também a nota de um GAMET que entra em vigor dentro de 2 h."""
+    (7.4.2) Também a nota de um GAMET que entra em vigor dentro de 2 h.
+    (7.6) E o "Valor só junto ao relevo" de uma linha com "MT ABV" logo a seguir
+    à área: fora do relevo a linha não conta (aviso sempre visível, decisão do
+    Duarte a 21-dez-2026)."""
     return (tipo == "erro" or "FORA DO PERÍODO" in md or "GAMET DO ARQUIVO" in md
-            or "Ainda não está em vigor" in md)
+            or "Ainda não está em vigor" in md or _FRASE_MT_76 in md)
 
 # -------------------------------------------------
 # EXECUÇÃO
@@ -8178,6 +8325,7 @@ A decisão é o **pior caso de todo o período** do GAMET. As janelas horárias 
 - Abaixo de 1500m nem com essa redução o voo VFR seria possível.
 - LCA significa que a má visibilidade é localizada — pode ser nevoeiro numa zona específica, não em toda a rota.
 - "MT ABV 035HFT AMSL 0200M SN" — o valor depois do MT ABV só conta junto ao relevo acima dessa altitude (serras), não necessariamente na pista. A app avisa quando o faz.
+- "N OF N3900 MT ABV 050HFT AMSL LCA BKN 002-008/010HFT AGL" — com o MT ABV logo a seguir à área (visibilidade e nuvens), a linha inteira só conta nas quadrículas dessa área com relevo (MEF) a essa altitude ou mais. Fora delas não conta, e o aviso fica sempre aberto.
 
 **Precipitação:**
 - Chuva, chuvisco ou granizo pequeno aparecem no quadro e na zona, a cinzento: não impedem o voo por si só, mas reduzem a visibilidade e o conforto.

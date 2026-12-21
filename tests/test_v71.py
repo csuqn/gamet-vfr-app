@@ -349,7 +349,6 @@ DUVIDA = [
     "SFC VIS:LAN LCA 3000-5000M BR MT ABV 035HFT AMSL =",
     "SFC VIS:MT ABV 035HFT AMSL 0200-5000M SN",                            # início do campo
     "SFC VIS:LAN LCA MT ABV 035HFT AMSL 0200-5000M SN",                    # só área antes
-    "SFC VIS:N OF N4000 LAN LCA 3000M BR S OF N3900 LAN MT ABV 035HFT AMSL 0200M SN",
     "SFC VIS:LAN LCA 3000-5000M BR 11/15 MT ABV 035HFT AMSL 0200M SN",     # depois da janela
     "SFC VIS:LAN LCA 3000-5000M BR MAR MT ABV 035HFT AMSL 0200M SN",
     "SFC VIS:LAN 3000M BR MT ABV 035HFT AMSL 0200M SN MT ABV 050HFT AMSL 0100M FG",  # dois
@@ -371,6 +370,19 @@ DUVIDA = [
     "SFC VIS:LAN LCA 3000-5000M BR MT ABV 035HFT AMSL 0050M SN",
     "SFC VIS:LAN LCA 3000-5000M BR MT ABV 035HFT AMSL 0200M XYZ",
 ]
+
+
+def test_mt_abv_a_seguir_a_area_lido_desde_a_7_6(eng):
+    """Estava em DUVIDA até à 7.5.1 ("S OF N3900 LAN MT ABV …": só a área antes
+    do MT ABV). Desde a 7.6 (opção A do Duarte, 21-dez-2026) é lido: só nas
+    quadrículas ≥ limiar da área ∩ LAN. Ver test_v76.py."""
+    t = _g("SFC VIS:N OF N4000 LAN LCA 3000M BR S OF N3900 LAN MT ABV 035HFT AMSL 0200M SN")
+    mt, = [b for b in eng.parse_gamet(t)[0] if b.relevo]
+    esperada = (eng.FIR_POLYGON.intersection(box(-30, 30, 10, 39))
+                .intersection(eng.surface_polygon("LAN")).intersection(_montanha(eng, 3500)))
+    assert (mt.value, mt.qualifier, mt.surface) == (200, "", "LAN")
+    assert mt.polygon.symmetric_difference(esperada).area < 1e-6
+
 
 # Outros campos (revisor do PR #70): o MT ABV só é lido na SFC VIS. Os 4 da
 # tabela do revisor (SIG CLD: a 7.0 lia "035HFT AMSL" como base de 3500 ft

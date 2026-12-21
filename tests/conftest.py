@@ -734,7 +734,9 @@ def cb_49(eng, texto):
 # mudanças: correm com a leitura DESLIGADA (`_corte_mt` nunca parte = a leitura
 # da 7.0). A leitura nova é verificada contra a 7.0 em test_v71.py (no arquivo a
 # 25-nov-2026 mudam só os 4 GAMETs com "MT ABV" na Secção I — `mt_71`; conjunto
-# fixo em `test_v71.test_arquivo_conjunto_fixo`).
+# fixo em `test_v71.test_arquivo_conjunto_fixo`). Desliga também a leitura da 7.6
+# ("MT ABV" logo a seguir à área, `_mt_inicio`), que só corre nas linhas que
+# `_corte_mt` assinala; essa é verificada contra a 7.5.1 em test_v76.py.
 @pytest.fixture(autouse=True)
 def _regra_71_desligada(request, monkeypatch):
     if request.module.__name__.rsplit(".", 1)[-1] in _MODULOS_SEM_70:
