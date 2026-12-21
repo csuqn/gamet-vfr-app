@@ -14,7 +14,8 @@ parte do texto e a app dar GO em silêncio:
   5. subentradas com área geográfica não reconhecida, aplicadas a toda a
      FIR (3.4), e com cardinal solto antes de BTN, lidas de forma alargada
      (3.5);
-  6. coordenadas com algarismos a mais ("N OF N39300", 7.5.1);
+  6. coordenadas com algarismos a mais ("N OF N39300", 7.5.1) ou com minutos
+     impossíveis ("S OF N3390", 7.6.1);
   7. regiões cuja decisão não bate com o cálculo directo ponto a ponto
      nos 52 aeródromos (o "oráculo" dos testes).
 
@@ -154,7 +155,10 @@ def analisar(eng, texto):
         leitura = ", ".join(f"{e} lida como {lida}" if ok else f"{e} sem leitura possível"
                             for e, lida, ok in c["coords"])
         toda = "; conta em toda a FIR" if c["toda"] else ""
-        r["alertas"].append(f"Coordenada com algarismos a mais ({leitura}{toda}) → {c['texto']}")
+        titulo = ("Coordenada com minutos impossíveis"      # "S OF N3390" (7.6.1)
+                  if all(e == lida for e, lida, _ in c["coords"])
+                  else "Coordenada com algarismos a mais")
+        r["alertas"].append(f"{titulo} ({leitura}{toda}) → {c['texto']}")
     desc = [p for p in palavras_desconhecidas(secn1) if p not in escritas]
     if desc:
         r["alertas"].append("Palavras desconhecidas: " + " ".join(desc))

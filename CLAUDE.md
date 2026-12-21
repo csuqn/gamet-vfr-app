@@ -443,7 +443,8 @@ Três pormenores que já causaram erros reais:
   TURB, SFC WSPD/WIND, MTW, SIGWX, MT OBSC, VA) a linha fica **exactamente como
   na 7.0** — no SIG CLD com a base de 3500 ft AMSL que a 7.0 lê no nível do `MT
   ABV` (NO-GO no relevo) — e com o aviso "**MT ABV não interpretado**" (etiqueta
-  "verificar"). Revisor do PR #70 (e06475f, rejeitado): a 1.ª versão lia o `MT
+  "verificar"). Desde a 7.6.1 a frase diz que a app só o lê na SFC VIS e, logo a
+  seguir à área, no SIG CLD. Revisor do PR #70 (e06475f, rejeitado): a 1.ª versão lia o `MT
   ABV` em todos os campos e tratava como lida uma parte sem valor ou com
   palavras por ler — `SIG CLD:LAN BKN 010/030HFT AGL MT ABV 035HFT AMSL OBSC`
   (ou `IN CLD`, `OBSC BKN 020/XXXHFT`, `ISOL TCU/CB 020/XXXHFT`) perdia a base e
@@ -563,7 +564,8 @@ Três pormenores que já causaram erros reais:
   7.5, uma coordenada a mais não é um termo de área para `_SO_AREA_TOK_RE`: a
   janela/superfície a seguir parte a linha, e um `N OF N39300 ISOL TCU/CB` conta
   em toda a FIR (4.9) — mais severo, fica. **Não mudam**: coordenadas normais (um
-  `S OF N3390` de 4 algarismos continua a ser descartado em silêncio), `BTN` (a
+  `S OF N3390` de 4 algarismos era descartado em silêncio até à 7.6; desde a 7.6.1
+  conta em toda a FIR, ver abaixo), `BTN` (a
   mais no 1.º limite → a área não se lê; no 2.º, `BTN N3800 AND N39300`, lê-se
   N3930 sem aviso do briefing: o `analisar.py` continua a dar "Palavras
   desconhecidas"), `D OF LINE` e os SIGMET/AIRMET (`_coord=False` no AIRMET
@@ -575,6 +577,23 @@ Três pormenores que já causaram erros reais:
   (`tests/referencia/app_7_5.py`, cópia fixa do `app.py` do main c9119ad; não
   editar; `test_v751.py`): `comparar_versoes.py` no arquivo a 18-dez-2026 (256
   GAMETs, com e sem `--indice`): 0 mais permissivas, 0 mais severas.
+
+- **Coordenada normal com minutos impossíveis** (`S OF N3390`, `N OF N3970`, `W OF
+  W00890`, `E OF W0790`; 7.6.1, pedido do Duarte a 21-dez-2026, levantado pelo
+  revisor do #86; limiares iguais; nenhum caso no arquivo). Só em `N/S/E/W OF` do
+  GAMET, minutos 60–99: até à 7.6 lia-se 34°30' e, fora da FIR, o fenómeno
+  desaparecia sem aviso (GO). Agora segue o caminho da 7.5.1 para minutos ≥ 60
+  (`_COORD_MAIS_RE` apanha também estas; `coords` = (escrita, lida, False) com
+  escrita == lida, `_so_minutos`): os valores contam em **toda a FIR** ∩ a
+  superfície escrita, com o aviso "**Coordenada com minutos impossíveis**"
+  (também na nota da Secção II e no `scripts/analisar.py`); um `MT ABV` nessa
+  linha conta em toda a área, sem o recorte do relevo. Só mais severo. **Iguais à
+  7.6**: coordenadas válidas fora da FIR (`S OF N3500`, descartadas de
+  propósito), `BTN`, `D OF LINE`, diagonais, SIGMET/AIRMET. No mesmo PR, o aviso
+  das coordenadas com algarismos a mais passa a dizer que **o CB conta em toda a
+  FIR** quando é esse o caso (4.9: `N OF N39300 ISOL TCU/CB …`; `nb_cb` em
+  `coordenadas_a_mais`) — só texto. Contra a 7.6 (`tests/referencia/app_7_6.py`,
+  cópia fixa do `app.py` do 25126b7; não editar; `test_v761.py`).
 
 Não há sectores fixos. A app teve 3 sectores (Norte/Centro/Sul) até à v17;
 foram substituídos por geometria dinâmica porque marcavam um sector
@@ -613,6 +632,26 @@ definir `FIR_POLYGON` — não entram na decisão.
 | SIGMET referido no GAMET que se sabe terminado (expirou / CNL) | não conta; aviso (desde a 3.2). Estado desconhecido → toda a área |
 | AIRMET em vigor (página do IPMA / arquivo) | as regras acima, na área do AIRMET, **sem margem**, estendida pelo MOV (desde a 4.0). Área/MOV ilegível → toda a FIR + aviso |
 | AIRMET em vigor com fenómeno ilegível | MARGINAL na área do AIRMET + aviso "AIRMET não interpretado" (desde a 4.0) |
+
+**Mudar uma regra obriga a actualizar `docs/regras-piloto.md`** (21-dez-2026,
+g.4 do relatório W51). É o único ficheiro, além do texto do GAMET, que os agentes
+`piloto` podem ler: a tabela acima em linguagem de piloto, as convenções de área
+e de horas, as duas decisões, os 52 pontos (coordenadas, LAN/COT, MEF) e o MEF
+por quadrícula — **sem** dizer como a app lê ou falha formatos, sem versões nem
+histórico, para a segunda leitura ser mesmo às cegas. Vale também para uma
+leitura que mude onde um valor conta (CB colado, `MT ABV`, janelas, superfície) e
+para pontos ou MEF novos. `test_regras_piloto.py` falha se a tabela, os limiares,
+as constantes, os pontos ou o MEF divergirem do `app.py`, ou se `decision()`
+ganhar um fenómeno que não esteja no ficheiro.
+
+**Aviso do SIGMET referido no GAMET (7.6.1, relatório de 20-dez-2026; só
+texto).** GAMET real 191500/192100 com `SIGMET APPLICABLE:U02` (SFC/FL030,
+terminado às 16Z): às 20Z, com o U05 (FL160/400) em vigor, o aviso dizia "U02, a
+partir do FL160", e das 16 às 19Z "SIGMET APLICÁVEL". Agora um referido que se
+**sabe** terminado (`sigmets_terminados`) diz sempre "já não está em vigor", haja
+ou não outros; um id repetido conta uma vez; com vários ids, um aviso para os terminados e outro só para os
+restantes (activos ou desconhecidos, como antes); o nível GO COND. do aviso é o do
+SIGMET referido, nunca o de outro. Regiões, faixa e decisões iguais.
 
 **Base LCA (nota, decisão do Duarte a 30-nov-2026; só documentação, a regra
 já era esta).** `LCA BKN 002-008/010HFT AGL` dá NO-GO como `BKN 002…`: a
@@ -1089,7 +1128,18 @@ partir das …" (7.2.2) continua em `annotate_window_notes`, mas a tabela mostra
 só "já passou". Decisões, motivos e `region["notas"]` iguais
 (`comparar_versoes.py` 7.2.2 → 7.3, 181 GAMETs, com e sem `--indice`: 0/0). A
 NiceGUI fica como estava. `test_v722.test_painel_da_zona` passa a verificar a
-tabela. Testes em `test_v73.py` (no arquivo, nenhuma nota se perde).
+tabela. Testes em `test_v73.py` (no arquivo, nenhuma nota se perde). Desde a 7.6.1 a tabela (que só o
+PDF desenha) usa **o critério do resto do período**: `_ja_nao_conta(b, ini, fim,
+agora)`, sobre `_janela_util`, é a função única de `resto_do_periodo` e de
+`_ainda_conta`. Com o GAMET em vigor, uma janela terminada diz "ainda conta"
+enquanto o resto a conta na zona — margem de 1 h (09/12 até às 13:00 exactas),
+janela fora da validade (`03/05` num 09–15Z), janela ambígua, cópia de um texto
+não lido (`r["blocos_nao_lidos"]`, 7.5) — e "já passou" só depois; se só parte dos
+fenómenos da janela ainda conta, são duas linhas. `generate_pdf(…, blocos,
+nao_lidos, periodo=(ini, fim, agora))` nas duas interfaces (a NiceGUI passou a dar
+também `r["blocos"]`: o PDF dela mostra os valores nessa tabela, a origem da base
+e a precipitação, como o do Streamlit). Fora da validade, ou sem `periodo`, como
+na 7.6. Só texto.
 
 **Painel da zona (7.4, pedido do Duarte a 3/5-dez-2026; só apresentação).**
 Captura da Zona 3 às 12:37 (GAMET real 020900/021500): um NO-GO grande de uma
@@ -1266,7 +1316,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3307 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 82 do `test_v751.py` + 148 do `test_v76.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3278 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3416 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3387 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1708,6 +1758,21 @@ python3 -m pytest
   valores da linha ∩ relevo, fora do relevo igual à 7.5.1 sem a linha, principal e
   resto) e arquivo congelado idêntico (manual e `arquivo_hist`). Outras sementes:
   `GAMET_SEMENTE=n GAMET_CASOS=300`
+- `tests/test_v761.py` — correcções do W51 (7.6.1) contra o motor da **7.6**
+  (`tests/referencia/app_7_6.py`): aviso do SIGMET referido terminado (GAMET real
+  191500 com os U02, U04 e U05 reais; vários ids; activo/desconhecido igual),
+  tabela de alcance coerente com o resto do período (020900, margem ao segundo,
+  janela fora da validade, PDF; em todo o arquivo "já passou" ⇔ o resto já não
+  conta esse fenómeno na zona), CB no aviso
+  das coordenadas, minutos impossíveis (toda a FIR ∩ superfície, `MT ABV`, Secção
+  II, formas que não mudam, boletins iguais, 70 textos gerados nunca mais
+  permissivos), motivos do fim do período no `comparar_piloto.py` (200900), frase
+  do `MT ABV`; arquivo congelado idêntico. Outras sementes: `GAMET_SEMENTE=n
+  GAMET_CASOS=300`
+- `tests/test_regras_piloto.py` — `docs/regras-piloto.md` igual à app: cada linha
+  da tabela de regras contra `decision()` (dos dois lados do limiar e em pares),
+  fenómenos de `decision()`, constantes, 52 pontos, superfície, MEF; e o ficheiro
+  e o `piloto.md` não descrevem a app
 - `tests/test_arquivo_congelado.py` — arquivo congelado: corte pelo carimbo do
   nome (fronteira, sem carimbo), cópia só até ao corte (gamets, sigmets,
   índice; o real intacto), sem arquivo, e os testes lêem exactamente a cópia
@@ -1756,7 +1821,8 @@ Acrescentar um GAMET a `GAMETS_VARIADOS` fá-lo passar por todos.
 
 Usados pelo relatório diário (ver "Relatório diário com agentes"):
 
-- `piloto` — lê um GAMET às cegas, como um piloto, e dá a decisão por aeródromo
+- `piloto` — lê um GAMET às cegas, como um piloto, e dá a decisão por aeródromo;
+  só lê o texto do GAMET e `docs/regras-piloto.md` (nunca este ficheiro)
 - `comparador` — compara parser × piloto e classifica cada diferença
 - `editor` — corrige um erro confirmado, com teste do GAMET real
 - `revisor` — revê a correcção de forma independente (testes + comparação
@@ -2002,7 +2068,9 @@ Ficam separados para que cada recolha não reinicie a app publicada.
   (também "Fim", "Resto", "Última hora"…), contra o que a app mostra às fim da
   validade − 1 min: `analisar_gamet(texto, "manual", agora=fim − 1 min)` e,
   no ponto, `resto_par(r, ponto=…)` se for menos severo do que a principal (é
-  quando `html_resto` o mostra), senão a principal. Secção própria "Fim do
+  quando `html_resto` o mostra), senão a principal. Havendo resto, os
+  motivos mostrados são os da região do resto, também com a decisão igual (7.6.1;
+  até aí vinham os do pior caso, ex.: TURB SEV 09/11 no 200900). Secção própria "Fim do
   período" com as duas listas e "Concordam no fim do período: n/52". Saída 0
   = concordam nos 52 pontos nas duas colunas, 1 = diferenças em qualquer uma,
   2 = tabela com problemas (também decisão do fim ilegível/em falta) ou **sem
@@ -2016,7 +2084,12 @@ Ficam separados para que cada recolha não reinicie a app publicada.
 Tarefa agendada às 08:00 (Lisboa). Cadeia:
 
 1. `scripts/analisar.py` — leitura pelo parser (determinística, não é agente).
-2. `piloto` × N — um por GAMET das últimas 24 h, em paralelo, **às cegas**.
+2. `piloto` × N — um por GAMET das últimas 24 h, em paralelo, **às cegas**: só o
+   texto do GAMET e `docs/regras-piloto.md`. Lançam-se com o tipo de agente
+   **`Explore`** (não recebe este ficheiro no contexto; verificado a
+   21-dez-2026), com o corpo de `.claude/agents/piloto.md` como instruções, o
+   caminho de `docs/regras-piloto.md` e o do ficheiro do GAMET. O tipo `piloto`
+   traz o `CLAUDE.md` no contexto: só como recurso.
 3. `scripts/comparar_piloto.py` — lê a tabela de cada piloto e a decisão da
    app (só o texto do GAMET, modo manual) e lista os pontos em que diferem,
    na decisão principal e na do **fim do período** (o «Resto do período» às

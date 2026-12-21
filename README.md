@@ -299,7 +299,7 @@ Algarve não afecta Lisboa.
 - **Coordenadas com algarismos a mais** (gralha do IPMA, ex.: `N OF N39300`) são
   lidas pelos primeiros algarismos (N3930), sempre com um aviso para confirmar.
   Se essa leitura não for possível ou não der nenhuma área, o fenómeno conta em
-  toda a FIR.
+  toda a FIR. O mesmo para minutos que não existem (`S OF N3390`), desde a 7.6.1.
 - **Estuários** (Tejo, Minho) contam como terra para efeitos de `MAR`/`LAN`.
 - **A faixa costeira** (`COT`) usa 10 km para cada lado da costa; a OACI não
   fixa uma largura.
@@ -320,7 +320,7 @@ Algarve não afecta Lisboa.
 
 ## 10. Qualidade e testes
 
-- **3307 testes automáticos** cobrem a leitura do texto, a geometria, as
+- **3416 testes automáticos** cobrem a leitura do texto, a geometria, as
   decisões, os dados aeronáuticos e a app completa. Cada erro alguma vez
   encontrado tem um teste que impede que volte a aparecer.
 - **Verificação cruzada:** em centenas de GAMETs gerados, a decisão de cada
@@ -340,7 +340,7 @@ Algarve não afecta Lisboa.
 pip install -r requirements.txt -r requirements-dev.txt
 streamlit run app.py               # a app principal (Streamlit)
 cd nicegui_app && python main.py   # a versão de reserva (NiceGUI), http://localhost:8080
-python3 -m pytest                  # os testes (3307)
+python3 -m pytest                  # os testes (3416)
 ```
 
 | Ficheiro / pasta | Conteúdo |
@@ -348,6 +348,7 @@ python3 -m pytest                  # os testes (3307)
 | `app.py` | O motor (recolha, leitura, geometria, decisão, análise, PDF) e a interface principal (Streamlit) |
 | `nicegui_app/` | A interface de reserva (NiceGUI, publicada no Render); usa o motor do `app.py` |
 | `tests/` | Testes automáticos |
+| `docs/regras-piloto.md` | As regras de decisão em linguagem de piloto, os 52 pontos e o relevo (o que os agentes `piloto` lêem) |
 | `scripts/recolher_gamet.py` | Recolha de GAMETs e SIGMETs (GitHub Actions) |
 | `scripts/analisar.py` | Análise automática de boletins reais |
 | `.github/workflows/` | Recolha contínua, de 15 em 15 minutos |

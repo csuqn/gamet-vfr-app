@@ -252,7 +252,8 @@ async def pagina():
             async def pdf():
                 try:
                     dados = await run.cpu_bound(_gerar_pdf, r["regioes"], r["texto"], r["fz"], r["qnh"],
-                                                r["validity_label"])
+                                                r["validity_label"], None, r["blocos"], r["blocos_nao_lidos"],
+                                                (r["ini"], r["fim"], datetime.now(timezone.utc)))
                     if not dados:
                         raise RuntimeError("o PDF veio vazio")
                 except Exception as x:  # noqa: BLE001

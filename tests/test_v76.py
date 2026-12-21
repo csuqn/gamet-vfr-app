@@ -201,7 +201,8 @@ def _identico(eng, eng751, t, nome="", **kw):
     ro = eng751.analisar_gamet(t, "arquivo_hist" if "indice" in kw else "manual", **kw)
     assert _assin(rn["blocos"]) == _assin(ro["blocos"]), nome or t
     assert _assin(rn["blocos_nao_lidos"]) == _assin(ro["blocos_nao_lidos"]), nome or t
-    assert rn["avisos"] == ro["avisos"], nome or t
+    # (7.6.1) a frase do aviso "MT ABV não interpretado" mudou: só texto
+    assert conftest.avisos_redaccao_761(rn["avisos"]) == ro["avisos"], nome or t
     assert [(g["decision"], g["reasons"], g["notas"], round(g["polygon"].area, 7))
             for g in rn["regioes"]] == \
         [(g["decision"], g["reasons"], g["notas"], round(g["polygon"].area, 7))
@@ -401,7 +402,7 @@ DUVIDA = [f"SFC VIS:{a} {_V}" for a in (
     "N OF N3900 MT ABV 080HFT AMSL",                        # nenhuma quadrícula
     "S OF N3800 MT ABV 050HFT AMSL",                        # sem relevo na área
     "N OF N4000 MAR AND W OF W01000 MT ABV 050HFT AMSL",
-    "S OF N3690 MT ABV 035HFT AMSL", "N OF N3970 MT ABV 050HFT AMSL",   # minutos ≥ 60
+    # (minutos ≥ 60, "S OF N3690 MT ABV …": desde a 7.6.1 toda a FIR — test_v761.py)
     "N OF N4200 MT ABV 050HFT AMSL",                        # fora da FIR
     "N OF N4000 AND S OF N3900 MT ABV 045HFT AMSL",         # sem área comum
     "NE OF N3900 MT ABV 050HFT AMSL", "N OF N39 MT ABV 050HFT AMSL",

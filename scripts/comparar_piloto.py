@@ -223,8 +223,8 @@ def decisoes_app_fim(eng, texto, agora=None):
     É o que a app mostra às (fim − 1 min): `analisar_gamet` a essa hora e, no
     ponto, o «Resto do período» (`resto_par(r, ponto=…)`) se for menos severo
     do que a principal — `html_resto` só o mostra nesse caso; sem resto
-    (nenhuma janela terminou), a principal. Os motivos são os da região do
-    resto que contém o ponto. `agora` só serve para fixar o mês do GAMET.
+    (nenhuma janela terminou), a principal. Havendo resto, os motivos são os
+    da região do resto que contém o ponto, também com a decisão igual. `agora` só serve para fixar o mês do GAMET.
     """
     r0 = eng.analisar_gamet(texto, "manual", agora=agora)
     if r0.get("fim") is None:
@@ -238,7 +238,9 @@ def decisoes_app_fim(eng, texto, agora=None):
         reg = eng.find_region_for_point(r["regioes"], la, lo) or {}
         dec, mot = reg.get("decision"), list(reg.get("reasons", []))
         rp = eng.resto_par(r, ponto=(la, lo))
-        if rp and dec in GRAVIDADE and GRAVIDADE[rp[1]] < GRAVIDADE[dec]:
+        # (7.6.1) Com a mesma decisão, os motivos também são os do resto: os do
+        # pior caso podem ser de janelas que já não contam (GAMET 200900/201500)
+        if rp and dec in GRAVIDADE and GRAVIDADE[rp[1]] <= GRAVIDADE[dec]:
             g = eng.find_region_for_point(r["resto"]["regioes"], la, lo) or {}
             dec, mot = rp[1], list(g.get("reasons", []))
         out[nome] = (dec, mot)
