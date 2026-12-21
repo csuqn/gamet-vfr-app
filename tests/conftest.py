@@ -351,10 +351,24 @@ FRASE_NAO_LIDO_75 = (" Na área deste texto, o «Resto do período» e a linha d
                      "da zona ficam iguais ao pior caso do período.")
 
 
+# 7.6.1 (pedido do Duarte a 21-dez-2026): a frase do aviso "MT ABV não
+# interpretado" dizia "(só na SFC VIS)", o que a 7.6 tornou inexacto. Só texto;
+# para comparar com motores anteriores repõe-se a frase.
+_MT_ABV_761 = ("não lê o `MT ABV` escrito desta forma (só o lê na SFC VIS e, logo a seguir "
+               "à área, no SIG CLD): ")
+_MT_ABV_ANTES_761 = "não lê o `MT ABV` (só na SFC VIS): "
+
+
+def avisos_redaccao_761(avisos):
+    """Avisos da 7.6.1 com a frase antiga do aviso "MT ABV não interpretado"."""
+    return [(t, md.replace(_MT_ABV_761, _MT_ABV_ANTES_761)) for t, md in avisos]
+
+
 def avisos_redaccao_75(avisos):
-    """Avisos da 7.5 sem a frase nova do aviso "Campo não interpretado"."""
+    """Avisos da 7.5 sem a frase nova do aviso "Campo não interpretado" (e, desde
+    a 7.6.1, com a frase antiga do "MT ABV" — `avisos_redaccao_761`)."""
     return [(t, md.replace(FRASE_NAO_LIDO_75, "") if "Campo não interpretado" in md else md)
-            for t, md in avisos]
+            for t, md in avisos_redaccao_761(avisos)]
 
 
 def avisos_redaccao_742(avisos):

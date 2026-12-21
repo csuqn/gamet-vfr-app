@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.6"
+APP_VERSION = "7.6.1"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -1618,7 +1618,13 @@ def extract_polygon(line, leituras=None, base=None, graus=False, linhas=True, un
 # ficar vazia ou os minutos não existirem, vale para toda a FIR (parse_gamet).
 # Só "N/S OF Nddddd…" (normal: N3930) e "E/W OF Wdddddd…" (normais: W00800 e
 # W0800). BTN, "D OF LINE" e os SIGMET/AIRMET não mudam.
-_COORD_MAIS_RE = re.compile(r"\b(?:[NS]\s+OF\s+(N\d{5,})|[EW]\s+OF\s+([WE]\d{6,}))")
+# (7.6.1, pedido do Duarte a 21-dez-2026) Também as de comprimento normal com
+# minutos que não existem ("S OF N3390", "W OF W00890"): até à 7.6 liam-se como
+# 34°30' e, fora da FIR, o fenómeno desaparecia em silêncio. Contam em toda a
+# FIR, com o aviso "Coordenada com minutos impossíveis".
+_COORD_MAIS_RE = re.compile(
+    r"\b(?:[NS]\s+OF\s+(N\d{5,}|N\d{2}[6-9]\d(?!\d))"
+    r"|[EW]\s+OF\s+([WE]\d{6,}|[WE]\d{2,3}[6-9]\d(?!\d)))")
 _COORD_MAIS_TOK_RE = re.compile(r"[NS]\d{5,}|[WE]\d{6,}")
 # As formas que a junção por AND de parse_gamet não apanha (até 5 algarismos):
 # o qualificador seguinte fica noutra linha ("N OF N393000 AND" + "E OF …").
@@ -1627,13 +1633,20 @@ _COORD_MAIS_FIM_RE = re.compile(r"(?:N\d{6,}|[WE]\d{6,})(?:\s+AND)?\s*$")
 
 def _coords_a_mais(txt):
     """[(escrita, lida, minutos existem)] das coordenadas com algarismos a mais
-    nos qualificadores N/S/E/W OF: ("N39300", "N3930", True)."""
+    nos qualificadores N/S/E/W OF: ("N39300", "N3930", True); desde a 7.6.1
+    também as normais com minutos impossíveis: ("N3390", "N3390", False)."""
     out = []
     for m in _COORD_MAIS_RE.finditer(txt):
         c = m.group(1) or m.group(2)
         lida = c[:5] if m.group(1) else c[:6]
         out.append((c, lida, int(lida[-2:]) < 60))
     return out
+
+
+def _so_minutos(coords):
+    """(7.6.1) True se nenhuma das coordenadas tem algarismos a mais (só
+    minutos impossíveis numa coordenada de comprimento normal)."""
+    return all(c == lida for c, lida, _ in coords)
 
 # -------------------------------------------------
 # WIND PARSER — v25
@@ -2037,10 +2050,12 @@ def coordenadas_a_mais(text):
     """
     (7.5.1) Subentradas da Secção I com uma coordenada com algarismos a mais
     ("N OF N39300"). Lista de dicts: "texto" ("CAMPO: conteúdo"), "coords"
-    [(escrita, lida, minutos existem)], "toda" ("" ou o motivo por que os
+    [(escrita, lida, minutos existem)] — também as normais com minutos
+    impossíveis, "S OF N3390" (7.6.1) —, "toda" ("" ou o motivo por que os
     valores contam em toda a FIR: "minutos", "vazia", "ilegivel"), "nb" e
     "nb_fir" (nº de valores lidos com essa área, e os que contam em toda a FIR),
-    "sups" (superfícies destes), "solta" (a coordenada ficou separada do resto
+    "nb_cb" (dos lidos, os do CB/TCU que a regra da 4.9 põe em toda a FIR),
+    "sups" (superfícies dos de "nb_fir"), "solta" (a coordenada ficou separada do resto
     da área, que é a que conta).
     """
     coords = []
@@ -2859,6 +2874,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
         if item_atual.get("coord") and item_atual["nb"]:
             c = item_atual["coord"]
             c["nb"] += item_atual["nb"]
+            c["nb_cb"] += sum(b.cb_solto for b in blocks[item_atual["n0"]:])
             if item_atual["coord_toda"]:
                 c["nb_fir"] += item_atual["nb"]
                 c["sups"].add(item_atual["sup"])
@@ -2999,8 +3015,8 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
                 if new_state:
                     txt_c = txt_c[len(campo_txt):].lstrip().lstrip(":").strip()
             coord_linha = {"texto": f"{campo_txt}: {txt_c}", "coords": cs_linha,
-                           "toda": cs_toda, "nb": 0, "nb_fir": 0, "sups": set(),
-                           "solta": False}
+                           "toda": cs_toda, "nb": 0, "nb_fir": 0, "nb_cb": 0,
+                           "sups": set(), "solta": False}
         if coord_pend and not (coord_pend[0] == n_linha - 1 and k_parte == 0 and not new_state
                                and (new_poly is not None or cs_toda)):
             coord_pend = None
@@ -5793,7 +5809,7 @@ _PDF_COR = {"GO": "#2ecc71", GO_COND: "#3b82f6", "MARGINAL": "#e67e22", "NO-GO":
 _PDF_TXT = {"NO-GO": "#c0392b", "MARGINAL": "#b9770e", GO_COND: "#1d4ed8", "INFO": "#5d6d7e"}
 
 
-def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None):
+def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None, nao_lidos=None):
     """Página 2 (e seguintes, se não couber) — cada zona por extenso e o texto
     original do GAMET."""
     import textwrap
@@ -5844,7 +5860,7 @@ def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None):
             for k, parte in enumerate(textwrap.wrap(precip_legivel(ip), 105)):
                 linha(("• " if k == 0 else "  ") + parte, x=0.07, fontsize=8, color="#555")
         _lin, _onde, _pior = tabela_alcance(reg, annotate_window_notes(reg.get("notas"), inicio),
-                                            blocos)
+                                            blocos, nao_lidos)
         for j, t, e in _lin:
             for k, parte in enumerate(textwrap.wrap(f"{j}  {t}" + (f"  ({e})" if e else ""), 105)):
                 linha("  " + parte, x=0.07, fontsize=7.5, color="#666", style="italic")
@@ -5894,13 +5910,15 @@ def _pdf_secn2_page(pdf, fzlvl_min, qnh_min):
 
 
 def generate_pdf(regions, gamet_text, fzlvl_min, qnh_min, validity_label, wind=None,
-                 blocos=None) -> bytes:
+                 blocos=None, nao_lidos=None) -> bytes:
     """Gera um PDF completo (veredicto + mapa + quadro; zonas e texto; secção
-    II) e devolve os bytes. `wind` (5.1, opcional): vento a 1000 ft no quadro."""
+    II) e devolve os bytes. `wind` (5.1, opcional): vento a 1000 ft no quadro.
+    `nao_lidos` (7.6.1): r["blocos_nao_lidos"] com o GAMET em vigor, senão
+    None (ver `tabela_alcance`)."""
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
         _pdf_briefing_page(pdf, regions, gamet_text, validity_label, wind, blocos)
-        _pdf_zonas_page(pdf, regions, gamet_text, blocos)
+        _pdf_zonas_page(pdf, regions, gamet_text, blocos, nao_lidos)
         if fzlvl_min or qnh_min:
             _pdf_secn2_page(pdf, fzlvl_min, qnh_min)
         # Metadados
@@ -6021,13 +6039,15 @@ def _txt_coords(coords):
     """(7.5.1) "`N39300` lida como **N3930**", para cada coordenada."""
     return "; ".join(
         f"`{c}` lida como **{lida}**" if ok else
-        f"`{c}` não tem leitura possível ({lida} teria {lida[-2:]} minutos)"
+        f"`{c}` não tem leitura possível ("
+        + (f"teria {lida[-2:]} minutos)" if c == lida else f"{lida} teria {lida[-2:]} minutos)")
         for c, lida, ok in dict.fromkeys(coords))
 
 
 def avisos_coordenadas(coords):
     """(7.5.1, decisão do Duarte a 18-dez-2026) Avisos das coordenadas com
-    algarismos a mais da Secção I (`coordenadas_a_mais`): o texto, o que foi
+    algarismos a mais (ou, desde a 7.6.1, com minutos impossíveis) da Secção I
+    (`coordenadas_a_mais`): o texto, o que foi
     escrito, como foi lido e onde os valores contam."""
     av = []
     for c in coords:
@@ -6049,7 +6069,14 @@ def avisos_coordenadas(coords):
                       "as outras coordenadas da linha (área maior)")
         else:
             efeito = "A decisão conta com essa leitura"
-        av.append(("aviso", f"⚠️ **Coordenada com algarismos a mais** — «`"
+        # (7.6.1) O CB/TCU colado a outra nuvem (ou a uma coordenada com
+        # algarismos a mais) conta em toda a FIR (4.9), não na área lida
+        if c["nb_cb"] and not (c["toda"] and c["nb_fir"] == c["nb"] and not onde):
+            cb = "o CB (com a base que tiver) conta em **toda a FIR**, não só nessa área"
+            efeito = cb if c["nb_cb"] == c["nb"] else f"{efeito}; {cb}"
+        titulo = ("Coordenada com minutos impossíveis" if _so_minutos(c["coords"])
+                  else "Coordenada com algarismos a mais")
+        av.append(("aviso", f"⚠️ **{titulo}** — «`"
                             f"{c['texto'].replace('`', '')}`»: {_txt_coords(c['coords'])}. "
                             f"{efeito[0].upper()}{efeito[1:]}. Confirma no texto do GAMET "
                             "onde se aplica."))
@@ -6086,7 +6113,8 @@ def _aviso_nuvens_baixas(texto):
             "AMSL, a menos de 500 ft do relevo mais alto da quadrícula:\n\n" + "\n".join(linhas)
             + ("\n\n⚠️ Uma linha deste campo tem **área não reconhecida** e foi lida "
                "como **toda a FIR** — confirma no texto onde se aplica." if por_ler else "")
-            + (f"\n\n⚠️ Coordenada com **algarismos a mais** neste campo: {_txt_coords(cs)}. "
+            + (f"\n\n⚠️ Coordenada com **{'minutos impossíveis' if _so_minutos(cs) else 'algarismos a mais'}** "
+               f"neste campo: {_txt_coords(cs)}. "
                "Confirma no texto onde se aplica." if cs else "")
             + f"\n\nTexto: `{conteudo.replace('`', '')}`")
 
@@ -6310,7 +6338,8 @@ def avisos_relevo(relevo, blocos):
         t = f"{campo}: {txt}".replace("`", "")
         if tipo == "outro":
             av.append(("aviso", f"⚠️ **MT ABV não interpretado** — «`{t}`»: neste campo a app "
-                                "não lê o `MT ABV` (só na SFC VIS): a linha é lida **como "
+                                "não lê o `MT ABV` escrito desta forma (só o lê na SFC VIS "
+                                "e, logo a seguir à área, no SIG CLD): a linha é lida **como "
                                 "até à 7.0** (o nível pode ter sido lido como um valor). "
                                 "Confirma no texto do GAMET onde se aplica."))
             continue
@@ -6553,25 +6582,45 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
 
     if has_sigmet:
         coberto = not any("GAMET, sem área" in b.value for b in sblocos)
-        terminado = [d for d in sdescr if "já não está em vigor" in d]
-        if terminado and coberto and not sig:
+        # (7.6.1; GAMET real 191500/192100 de 19-dez-2026: U02 terminado às 16Z e
+        # o U05, FL160/400, em vigor às 20Z — o aviso dava ao U02 o nível do U05)
+        # Um SIGMET referido que se sabe terminado diz sempre "já não está em
+        # vigor", haja ou não outros; o aviso dos restantes fala só deles.
+        # Só texto: regiões e faixa não dependem disto.
+        ids_ref = ids_sigmet_aplicavel(sigmet_text) or []
+        fins = [(i, d) for i in dict.fromkeys(ids_ref) for d in sdescr
+                if d.startswith(f"SIGMET {i} referido no GAMET já não está em vigor")]
+        restantes = [i for i in dict.fromkeys(ids_ref) if i not in {i for i, _ in fins}]
+        if fins:
+            nomes = sigmet_text if not restantes else _juntar([i for i, _ in fins])
             av.append(("aviso",
-                       f"⚠️ **O GAMET refere o SIGMET {sigmet_text}, que já não está em vigor.** "
-                       + " ".join(terminado) + ". Confirma no IPMA que não há outro SIGMET."))
-        elif so_cond and coberto:
+                       f"⚠️ **O GAMET refere o SIGMET {nomes}, que já não está em vigor.** "
+                       + ". ".join(d for _, d in fins) + ". "
+                       + ("O que está em vigor vem no aviso acima." if sig else
+                          "Confirma no IPMA que não há outro SIGMET.")))
+        txt_ref = _juntar(restantes) if fins else sigmet_text
+        # Nível do aviso: só o dos SIGMETs referidos (não o de outros em vigor)
+        nref = [(sigmet_condicional(x), sigmet_acima_vfr(x)) for x in sig
+                if sigmet_id(x) in restantes]
+        conds_ref = [c for c, _ in nref if c is not None]
+        altos_ref = bool(nref) and all(a is not None for _, a in nref)
+        if fins and not restantes:
+            pass
+        elif so_cond and coberto and not altos_ref:
+            fl = min(conds_ref or conds)
             av.append(("aviso",
-                       f"⚠️ **O GAMET refere o SIGMET {sigmet_text}, a partir do "
-                       f"FL{min(conds):03d}.** GO condicional abaixo do "
-                       f"FL{min(conds) - _COND_MARGEM_FL:03d} na sua área — ver acima. "
+                       f"⚠️ **O GAMET refere o SIGMET {txt_ref}, a partir do "
+                       f"FL{fl:03d}.** GO condicional abaixo do "
+                       f"FL{fl - _COND_MARGEM_FL:03d} na sua área — ver acima. "
                        "Consulta o SIGMET completo antes de voar; esta app não o substitui."))
-        elif so_altos and coberto:
+        elif (so_altos or (so_cond and altos_ref)) and coberto:
             av.append(("aviso",
-                       f"⚠️ **O GAMET refere o SIGMET {sigmet_text}, todo acima dos níveis VFR "
+                       f"⚠️ **O GAMET refere o SIGMET {txt_ref}, todo acima dos níveis VFR "
                        "(limite inferior acima do FL195).** Não entra na decisão — ver acima. "
                        "Consulta o SIGMET completo antes de voar; esta app não o substitui."))
         else:
             av.append(("erro",
-                       f"🚨 **SIGMET APLICÁVEL A ESTE GAMET ({sigmet_text}).** "
+                       f"🚨 **SIGMET APLICÁVEL A ESTE GAMET ({txt_ref}).** "
                        + ("A área vem do SIGMET completo, acima. " if coberto else
                           "Sem o texto completo do SIGMET, a decisão foi forçada a NO-GO em "
                           "toda a área. ")
@@ -7513,12 +7562,31 @@ def _valor_janela(rot, janela, region, blocos):
     return txt + (" (local)" if lca else "")
 
 
-def tabela_alcance(region, notas, blocos=None):
+def _ainda_conta(rot, janela, region, blocos):
+    """(7.6.1) True se algum bloco do fenómeno `rot` com a janela `janela` conta
+    na zona até ao fim da validade, mesmo depois de a janela acabar: janela
+    ambígua, ou cópia na área de um texto não lido (`blocos_nao_lidos`)."""
+    for b in blocos:
+        if b.window != janela or not b.janela_ambigua:
+            continue
+        r = _PHENOM_LABEL.get(b.phenomenon, b.phenomenon)
+        if (f"{b.origem} {r}" if b.origem else r) != rot:
+            continue
+        inter = b.polygon.intersection(region["polygon"])
+        if not inter.is_empty and inter.area > 0:
+            return True
+    return False
+
+
+def tabela_alcance(region, notas, blocos=None, nao_lidos=None):
     """(7.3) O alcance da zona arrumado: (linhas, onde, pior_caso).
 
     linhas: [(janela "21–24Z", "Base 200 ft · Visibilidade 3000 m", estado)]
     por ordem das notas (estado "agora" / "já passou" / "ainda não começou" /
-    ""); onde: ["Base e visibilidade: só sobre terra (não sobre o mar)", …]
+    ""; (7.6.1) "ainda conta" em vez de "já passou" se o «Resto do período» ainda
+    conta algum desses blocos na zona até ao fim. `nao_lidos` =
+    r["blocos_nao_lidos"] com o GAMET em vigor; None (fora da validade não há
+    resto do período) → sem essa verificação); onde: ["Base e visibilidade: só sobre terra (não sobre o mar)", …]
     (fenómenos com o mesmo alcance juntos); pior_caso: a frase de
     `nota_pior_caso` ou "". Uma nota "parte da zona" leva "(parte da zona)"."""
     janelas, ordem_j, onde, ordem_o = {}, [], {}, []
@@ -7538,6 +7606,9 @@ def tabela_alcance(region, notas, blocos=None):
             if janela not in janelas:
                 janelas[janela] = {"itens": [], "estado": estado}
                 ordem_j.append(janela)
+            if (nao_lidos is not None and janelas[janela]["estado"] == "já passou"
+                    and _ainda_conta(rot, janela, region, list(blocos or ()) + list(nao_lidos))):
+                janelas[janela]["estado"] = "ainda conta"
             janelas[janela]["itens"].append(_valor_janela(rot, janela, region, blocos) + parte)
             continue
         txt = _alcance_legivel(f"{rot}: apenas {resto}").split(": ", 1)[1]
@@ -7568,9 +7639,9 @@ def tabela_alcance(region, notas, blocos=None):
     return linhas, onde_txt, nota_pior_caso(notas)
 
 
-def html_alcance(region, notas, blocos=None):
+def html_alcance(region, notas, blocos=None, nao_lidos=None):
     """(7.3) HTML da tabela de horas e das linhas "onde" do painel da zona."""
-    linhas, onde, pior = tabela_alcance(region, notas, blocos)
+    linhas, onde, pior = tabela_alcance(region, notas, blocos, nao_lidos)
     out = ""
     if linhas:
         corpo = "".join(
@@ -7823,7 +7894,7 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=
     if passou_l:
         corpo += (f'<div class="gv-ztit gv-ztit-p">JÁ PASSOU ({_e(_juntar(list(dict.fromkeys(passou_j))))})</div>'
                   f'<div class="gv-zpassou">{"".join(passou_l)}</div>')
-    _, onde, _ = tabela_alcance(region, notas, blocos)
+    _, onde, _ = tabela_alcance(region, notas, blocos, nao_lidos)
     corpo += "".join(f'<p class="gv-onde">{_e(o)}</p>' for o in onde)
     lista = (f'<details class="gv-pts"><summary>Ver os {len(pontos)} aeródromos e pistas</summary>'
              f'<p>{_e(", ".join(pontos))}</p></details>' if pontos
@@ -8400,7 +8471,8 @@ A decisão é o **pior caso de todo o período** do GAMET. As janelas horárias 
     # ---- Exportar PDF ----
     with st.spinner("A gerar PDF..."):
         pdf_bytes = generate_pdf(dynamic_regions, gamet_text, fzlvl_min, qnh_min, validity_label,
-                                 wind_data, _r.get("blocos"))
+                                 wind_data, _r.get("blocos"),
+                                 _r.get("blocos_nao_lidos") if _r.get("activo") else None)
     st.download_button(
         label="⬇️ Descarregar briefing (PDF)",
         data=pdf_bytes,

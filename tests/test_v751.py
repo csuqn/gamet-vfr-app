@@ -142,7 +142,8 @@ def _identico(rn, ro, nome=""):
                  round(g["polygon"].area, 9)) for g in gs]
     assert assin(rn["regioes"]) == assin(ro["regioes"]), nome
     assert [(repr(b)) for b in rn["blocos"]] == [(repr(b)) for b in ro["blocos"]], nome
-    assert rn["avisos"] == ro["avisos"], nome
+    # (7.6.1) a frase do aviso "MT ABV não interpretado" mudou: só texto
+    assert conftest.avisos_redaccao_761(rn["avisos"]) == ro["avisos"], nome
     assert (rn["resto"] is None) == (ro["resto"] is None), nome
     if rn["resto"]:
         assert assin(rn["resto"]["regioes"]) == assin(ro["resto"]["regioes"]), nome
@@ -429,7 +430,7 @@ def test_psys_nao_avisa(eng, eng75):
 
 @pytest.mark.parametrize("corpo", [
     "SIG CLD:N OF N3930 LAN BKN 002/010HFT AGL", "SIG CLD:E OF W00800 BKN 002/010HFT AGL",
-    "SIG CLD:W OF W0800 BKN 002/010HFT AGL", "SIG CLD:S OF N3390 BKN 002/010HFT AGL",
+    "SIG CLD:W OF W0800 BKN 002/010HFT AGL", # ("S OF N3390", minutos impossíveis: desde a 7.6.1 toda a FIR — test_v761.py)
     "SIG CLD:S OF N38 BKN 002/010HFT AGL", "SIG CLD:NW OF N39300 BKN 002/010HFT AGL",
     "SIG CLD:BTN N3800 AND N3900 BKN 002/010HFT AGL",
     "SIG CLD:BTN N38000 AND N39000 BKN 002/010HFT AGL",
