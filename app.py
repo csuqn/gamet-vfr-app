@@ -5033,7 +5033,7 @@ def blocos_sigmet(sigmets, has_sigmet, sigmet_text, ref=None, conhecidos=None,
         # estado for desconhecido, continua a contar em toda a área.
         terminados = (sigmets_terminados(conhecidos, ref or datetime.now(timezone.utc),
                                          periodo_gamet) if ids else {})
-        for i in ids or []:
+        for i in dict.fromkeys(ids or []):
             if i not in disponiveis and i in terminados:
                 descr.append(f"SIGMET {i} referido no GAMET já não está em vigor "
                              f"({terminados[i]}) — não conta para a decisão")
@@ -5809,12 +5809,14 @@ _PDF_COR = {"GO": "#2ecc71", GO_COND: "#3b82f6", "MARGINAL": "#e67e22", "NO-GO":
 _PDF_TXT = {"NO-GO": "#c0392b", "MARGINAL": "#b9770e", GO_COND: "#1d4ed8", "INFO": "#5d6d7e"}
 
 
-def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None, nao_lidos=None):
+def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None, nao_lidos=(), periodo=None):
     """Página 2 (e seguintes, se não couber) — cada zona por extenso e o texto
     original do GAMET."""
     import textwrap
     ordem = zonas_ordem(regions)
-    inicio = parse_validity(gamet_text)[0]
+    # (7.6.1) Início e instante de `periodo`: os mesmos do «Resto do período»
+    inicio, instante = ((periodo[0], periodo[2]) if periodo and periodo[0]
+                        else (parse_validity(gamet_text)[0], None))
     estado = {}
 
     def nova():
@@ -5859,8 +5861,8 @@ def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None, nao_lidos=None):
         if ip:
             for k, parte in enumerate(textwrap.wrap(precip_legivel(ip), 105)):
                 linha(("• " if k == 0 else "  ") + parte, x=0.07, fontsize=8, color="#555")
-        _lin, _onde, _pior = tabela_alcance(reg, annotate_window_notes(reg.get("notas"), inicio),
-                                            blocos, nao_lidos)
+        _lin, _onde, _pior = tabela_alcance(reg, annotate_window_notes(reg.get("notas"), inicio, instante),
+                                            blocos, nao_lidos, periodo)
         for j, t, e in _lin:
             for k, parte in enumerate(textwrap.wrap(f"{j}  {t}" + (f"  ({e})" if e else ""), 105)):
                 linha("  " + parte, x=0.07, fontsize=7.5, color="#666", style="italic")
@@ -5910,15 +5912,15 @@ def _pdf_secn2_page(pdf, fzlvl_min, qnh_min):
 
 
 def generate_pdf(regions, gamet_text, fzlvl_min, qnh_min, validity_label, wind=None,
-                 blocos=None, nao_lidos=None) -> bytes:
+                 blocos=None, nao_lidos=(), periodo=None) -> bytes:
     """Gera um PDF completo (veredicto + mapa + quadro; zonas e texto; secção
     II) e devolve os bytes. `wind` (5.1, opcional): vento a 1000 ft no quadro.
-    `nao_lidos` (7.6.1): r["blocos_nao_lidos"] com o GAMET em vigor, senão
-    None (ver `tabela_alcance`)."""
+    `nao_lidos` e `periodo` (7.6.1): r["blocos_nao_lidos"] e (início, fim, agora),
+    para a tabela de alcance (`tabela_alcance`)."""
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
         _pdf_briefing_page(pdf, regions, gamet_text, validity_label, wind, blocos)
-        _pdf_zonas_page(pdf, regions, gamet_text, blocos, nao_lidos)
+        _pdf_zonas_page(pdf, regions, gamet_text, blocos, nao_lidos, periodo)
         if fzlvl_min or qnh_min:
             _pdf_secn2_page(pdf, fzlvl_min, qnh_min)
         # Metadados
@@ -6144,14 +6146,7 @@ def resto_do_periodo(blocos_gamet, outros_blocos, ini, fim, agora):
     """
     if ini is None or fim is None or agora is None or not (ini <= agora < fim):
         return None
-    def _dentro(b):
-        # (4.3) Uma janela que não cai dentro da validade ("21/24" num GAMET
-        # 0900/1500) nunca é ignorada: o dia a que se refere é incerto.
-        iv = janela_intervalo(b.window, ini)
-        return iv is not None and ini <= iv[0] and iv[1] <= fim
-    ignorados = [b for b in blocos_gamet
-                 if b.window and not b.janela_ambigua and _dentro(b)
-                 and window_status(b.window, ini, agora - _RESTO_MARGEM) == "já terminou"]
+    ignorados = [b for b in blocos_gamet if _ja_nao_conta(b, ini, fim, agora)]
     if not ignorados:
         return None
     ids = {id(b) for b in ignorados}
@@ -6220,6 +6215,16 @@ def _janela_util(b, ini, fim):
     if iv is None or not (ini <= iv[0] and iv[1] <= fim):
         return None
     return iv[0], min(iv[1] + _RESTO_MARGEM, fim)
+
+
+def _ja_nao_conta(b, ini, fim, agora):
+    """(7.6.1) O critério único de "já não conta": True se, em `agora`, a janela
+    do bloco do GAMET já acabou há `_RESTO_MARGEM` ou mais. Usado pelo resto do
+    período e pela tabela de alcance do PDF; a linha do tempo usa os mesmos
+    limites (`_janela_util`). Um bloco sem janela, de janela ambígua ou fora
+    da validade (4.3: "21/24" num GAMET 0900/1500 — o dia é incerto) conta sempre."""
+    util = _janela_util(b, ini, fim)
+    return util is not None and agora >= util[1]
 
 
 def linha_do_tempo(blocos_gamet, outros_blocos, ini, fim, regioes):
@@ -6592,7 +6597,8 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                 if d.startswith(f"SIGMET {i} referido no GAMET já não está em vigor")]
         restantes = [i for i in dict.fromkeys(ids_ref) if i not in {i for i, _ in fins}]
         if fins:
-            nomes = sigmet_text if not restantes else _juntar([i for i, _ in fins])
+            nomes = (sigmet_text if not restantes and len(set(ids_ref)) == len(ids_ref)
+                     else _juntar([i for i, _ in fins]))
             av.append(("aviso",
                        f"⚠️ **O GAMET refere o SIGMET {nomes}, que já não está em vigor.** "
                        + ". ".join(d for _, d in fins) + ". "
@@ -7562,34 +7568,43 @@ def _valor_janela(rot, janela, region, blocos):
     return txt + (" (local)" if lca else "")
 
 
-def _ainda_conta(rot, janela, region, blocos):
-    """(7.6.1) True se algum bloco do fenómeno `rot` com a janela `janela` conta
-    na zona até ao fim da validade, mesmo depois de a janela acabar: janela
-    ambígua, ou cópia na área de um texto não lido (`blocos_nao_lidos`)."""
+def _ainda_conta(rot, janela, region, blocos, periodo):
+    """(7.6.1) True se o «Resto do período» ainda conta, na zona, o fenómeno
+    `rot` com a janela `janela`: algum bloco dele que toca a zona (ou a cópia na
+    área de um texto não lido) não passa em `_ja_nao_conta`. `periodo` =
+    (início, fim, agora). Sem blocos, decide só pela janela."""
+    ini, fim, agora = periodo
+    achou = False
     for b in blocos:
-        if b.window != janela or not b.janela_ambigua:
+        if b.window != janela:
             continue
         r = _PHENOM_LABEL.get(b.phenomenon, b.phenomenon)
         if (f"{b.origem} {r}" if b.origem else r) != rot:
             continue
         inter = b.polygon.intersection(region["polygon"])
-        if not inter.is_empty and inter.area > 0:
+        if inter.is_empty or inter.area <= 0:
+            continue
+        achou = True
+        # Os blocos de um AIRMET (com origem) contam sempre no resto do período
+        if b.origem or not _ja_nao_conta(b, ini, fim, agora):
             return True
-    return False
+    return not achou and not _ja_nao_conta(
+        MetBlock("", Polygon(), None, "", window=janela), ini, fim, agora)
 
 
-def tabela_alcance(region, notas, blocos=None, nao_lidos=None):
+def tabela_alcance(region, notas, blocos=None, nao_lidos=(), periodo=None):
     """(7.3) O alcance da zona arrumado: (linhas, onde, pior_caso).
 
     linhas: [(janela "21–24Z", "Base 200 ft · Visibilidade 3000 m", estado)]
     por ordem das notas (estado "agora" / "já passou" / "ainda não começou" /
-    ""; (7.6.1) "ainda conta" em vez de "já passou" se o «Resto do período» ainda
-    conta algum desses blocos na zona até ao fim. `nao_lidos` =
-    r["blocos_nao_lidos"] com o GAMET em vigor; None (fora da validade não há
-    resto do período) → sem essa verificação); onde: ["Base e visibilidade: só sobre terra (não sobre o mar)", …]
+    ""; (7.6.1) com `periodo` = (início, fim, agora) e o GAMET em vigor, "ainda
+    conta" em vez de "já passou" enquanto o «Resto do período» conta o fenómeno na
+    zona (`_ainda_conta`; `nao_lidos` = r["blocos_nao_lidos"]) — uma janela em que
+    só parte dos fenómenos ainda conta dá duas linhas); onde: ["Base e visibilidade: só sobre terra (não sobre o mar)", …]
     (fenómenos com o mesmo alcance juntos); pior_caso: a frase de
     `nota_pior_caso` ou "". Uma nota "parte da zona" leva "(parte da zona)"."""
     janelas, ordem_j, onde, ordem_o = {}, [], {}, []
+    em_vigor = periodo is not None and None not in periodo and periodo[0] <= periodo[2] < periodo[1]
     for nota in notas or ():
         m = _NOTA_RE.match(str(nota))
         if not m:
@@ -7603,13 +7618,14 @@ def tabela_alcance(region, notas, blocos=None, nao_lidos=None):
         if mj:
             janela, est = mj.group(1), mj.group(2) or ""
             estado = next((curto for longo, curto in _ESTADO_CURTO if est.startswith(longo)), "")
-            if janela not in janelas:
-                janelas[janela] = {"itens": [], "estado": estado}
-                ordem_j.append(janela)
-            if (nao_lidos is not None and janelas[janela]["estado"] == "já passou"
-                    and _ainda_conta(rot, janela, region, list(blocos or ()) + list(nao_lidos))):
-                janelas[janela]["estado"] = "ainda conta"
-            janelas[janela]["itens"].append(_valor_janela(rot, janela, region, blocos) + parte)
+            if (em_vigor and estado == "já passou" and _ainda_conta(
+                    rot, janela, region, list(blocos or ()) + list(nao_lidos or ()), periodo)):
+                estado = "ainda conta"
+            chave_j = (janela, estado)
+            if chave_j not in janelas:
+                janelas[chave_j] = []
+                ordem_j.append(chave_j)
+            janelas[chave_j].append(_valor_janela(rot, janela, region, blocos) + parte)
             continue
         txt = _alcance_legivel(f"{rot}: apenas {resto}").split(": ", 1)[1]
         txt = re.sub(r"^apenas ", "só ", txt)
@@ -7620,11 +7636,10 @@ def tabela_alcance(region, notas, blocos=None, nao_lidos=None):
         onde[chave].append(_rot_pt(rot))
     # Por ordem cronológica: com horas da noite e da madrugada (21–24Z e
     # 00–03Z no mesmo GAMET) as da madrugada vêm depois.
-    h1s = [int(j[:2]) for j in ordem_j]
+    h1s = [int(j[:2]) for j, _ in ordem_j]
     vira = any(h >= 18 for h in h1s) and any(h <= 6 for h in h1s)
-    ordem_j = sorted(ordem_j, key=lambda j: int(j[:2]) + (24 if vira and int(j[:2]) < 12 else 0))
-    linhas = [(j, " · ".join(dict.fromkeys(janelas[j]["itens"])), janelas[j]["estado"])
-              for j in ordem_j]
+    ordem_j = sorted(ordem_j, key=lambda k: int(k[0][:2]) + (24 if vira and int(k[0][:2]) < 12 else 0))
+    linhas = [(j, " · ".join(dict.fromkeys(janelas[j, e])), e) for j, e in ordem_j]
     onde_txt = []
     for chave in ordem_o:
         nomes = onde[chave]
@@ -7639,9 +7654,9 @@ def tabela_alcance(region, notas, blocos=None, nao_lidos=None):
     return linhas, onde_txt, nota_pior_caso(notas)
 
 
-def html_alcance(region, notas, blocos=None, nao_lidos=None):
+def html_alcance(region, notas, blocos=None, nao_lidos=(), periodo=None):
     """(7.3) HTML da tabela de horas e das linhas "onde" do painel da zona."""
-    linhas, onde, pior = tabela_alcance(region, notas, blocos, nao_lidos)
+    linhas, onde, pior = tabela_alcance(region, notas, blocos, nao_lidos, periodo)
     out = ""
     if linhas:
         corpo = "".join(
@@ -7894,7 +7909,7 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=
     if passou_l:
         corpo += (f'<div class="gv-ztit gv-ztit-p">JÁ PASSOU ({_e(_juntar(list(dict.fromkeys(passou_j))))})</div>'
                   f'<div class="gv-zpassou">{"".join(passou_l)}</div>')
-    _, onde, _ = tabela_alcance(region, notas, blocos, nao_lidos)
+    _, onde, _ = tabela_alcance(region, notas, blocos)     # só o "onde": sem estados
     corpo += "".join(f'<p class="gv-onde">{_e(o)}</p>' for o in onde)
     lista = (f'<details class="gv-pts"><summary>Ver os {len(pontos)} aeródromos e pistas</summary>'
              f'<p>{_e(", ".join(pontos))}</p></details>' if pontos
@@ -8472,7 +8487,8 @@ A decisão é o **pior caso de todo o período** do GAMET. As janelas horárias 
     with st.spinner("A gerar PDF..."):
         pdf_bytes = generate_pdf(dynamic_regions, gamet_text, fzlvl_min, qnh_min, validity_label,
                                  wind_data, _r.get("blocos"),
-                                 _r.get("blocos_nao_lidos") if _r.get("activo") else None)
+                                 _r.get("blocos_nao_lidos") or (),
+                                 (_r.get("ini"), _r.get("fim"), _agora))
     st.download_button(
         label="⬇️ Descarregar briefing (PDF)",
         data=pdf_bytes,

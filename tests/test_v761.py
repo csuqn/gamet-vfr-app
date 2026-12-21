@@ -168,6 +168,13 @@ def test_varios_referidos_cada_um_com_o_seu(eng, eng76):
         assert (t1, t2) == ("aviso", "erro")
         assert "SIGMET U02, que já não" in a and "GAMET (U09)" in b and "toda a área" in b
         assert {g["decision"] for g in rn["regioes"]} == {"NO-GO"}
+    # o mesmo id repetido: a frase e a linha da lista aparecem uma vez
+    rn, ro = (_sig(e, 20, [U02, U05], texto=_refere("U02 U02")) for e in (eng, eng76))
+    assert _regioes(rn) == _regioes(ro) and rn["faixa_sig"] == ro["faixa_sig"]
+    (_, a), = _ref(rn)
+    assert "refere o SIGMET U02, que já não" in a and a.count("expirou às 1600Z") == 1
+    assert rn["avisos"][[i for i, (_, m) in enumerate(rn["avisos"]) if "1 SIGMET em vigor" in m][0]][
+        1].count("referido no GAMET já não está") == 1
     # os dois terminados
     rn, _ = _so_texto(eng, eng76, 20, [U02, U04, U05], _refere("U02 AND U04"))
     (_, a), = _ref(rn)
@@ -189,14 +196,20 @@ def test_nivel_so_o_do_referido(eng, eng76):
 
 
 # --------------------------------------------------- 2. tabela de alcance do PDF
-
-def _estados(eng, r, reg, com=True):
-    notas = eng.annotate_window_notes(reg["notas"], r["ini"], now=AG)
-    args = (r["blocos_nao_lidos"],) if com else ()
-    return {j: e for j, _, e in eng.tabela_alcance(reg, notas, r["blocos"], *args)[0]}
-
+# (completado a 21-dez-2026, revisor da 7.6.1: margem de 1 h, janela fora da
+# validade e PDF da NiceGUI). A tabela usa o critério do resto do período.
 
 AG = _t(12, 37, 2)
+
+
+def _linhas(eng, r, reg, agora):
+    notas = eng.annotate_window_notes(reg["notas"], r["ini"], now=agora)
+    return eng.tabela_alcance(reg, notas, r["blocos"], r["blocos_nao_lidos"],
+                              (r["ini"], r["fim"], agora))[0]
+
+
+def _estados(eng, r, reg, agora=AG):
+    return {j: e for j, _, e in _linhas(eng, r, reg, agora)}
 
 
 def _zona(eng, r, icao):
@@ -211,75 +224,162 @@ def test_020900_nunca_ja_passou_no_que_o_resto_conta(eng, eng76):
     assert r["blocos_nao_lidos"]
     ne = _zona(eng, r, "LPBG")
     assert eng.resto_da_regiao(r["resto"], ne) == "NO-GO"
-    assert _estados(eng, r, ne)["09–11Z"] == "ainda conta"
-    assert _estados(eng76, r, ne, com=False)["09–11Z"] == "já passou"      # a falha
-    assert _estados(eng, r, ne)["11–15Z"] == "agora"
+    assert _estados(eng, r, ne) == {"09–11Z": "ainda conta", "11–15Z": "agora"}
+    antes = eng76.tabela_alcance(ne, eng76.annotate_window_notes(ne["notas"], r["ini"], now=AG),
+                                 r["blocos"])[0]
+    assert {j: e for j, _, e in antes}["09–11Z"] == "já passou"           # a falha
+    # fora da validade não há resto do período: como na 7.6
+    tarde = _t(16, 0, 2)
+    r = eng.analisar_gamet(G020900, "manual", agora=tarde)
+    assert r["resto"] is None and r["blocos_nao_lidos"]
+    assert set(_estados(eng, r, _zona(eng, r, "LPBG"), tarde).values()) == {"já passou"}
 
 
-def test_nunca_ja_passou_com_copias_e_continua_sem_elas(eng):
-    r = eng.analisar_gamet(G020900, "manual", agora=AG)
-    vistos = set()
-    for reg in r["regioes"]:
-        toca = any(b.window == "09–11Z" and b.polygon.intersection(reg["polygon"]).area > 0
-                   for b in r["blocos_nao_lidos"])
-        e = _estados(eng, r, reg).get("09–11Z")
-        if e:
-            assert e == ("ainda conta" if toca else "já passou")
-            vistos.add(e)
-    assert "ainda conta" in vistos
-    # sem texto não lido, nada muda
-    g = _g("SFC VIS:09/11 N OF N3800 0800M FG 11/15 S OF N3800 0900M FG")
-    r = eng.analisar_gamet(g, "manual", agora=_t(12, 37))
-    assert not r["blocos_nao_lidos"]
-    reg = _zona(eng, r, "LPPR")
-    notas = eng.annotate_window_notes(reg["notas"], r["ini"], now=_t(12, 37))
-    assert [e for j, _, e in eng.tabela_alcance(reg, notas, r["blocos"], [])[0]
-            if j == "09–11Z"] == ["já passou"]
+@pytest.mark.parametrize("corpo, janela", [
+    ("SFC VIS:09/12 N OF N3900 0800M FG", "09–12Z"),
+    ("SIG CLD:10/12 N OF N3900 BKN 002/010HFT AGL", "10–12Z"),
+    ("SFC VIS:09/11 N OF N3900 0800M FG", "09–11Z"),
+])
+def test_margem_na_mesma_hora_do_resto(eng, corpo, janela):
+    """Fronteira exacta: "ainda conta" até ao minuto em que o resto deixa de
+    contar o bloco, "já passou" a partir daí."""
+    fim = _t(int(janela[3:5]))
+    vistos = []
+    for agora in (fim - timedelta(seconds=1), fim, fim + timedelta(minutes=30),
+                  fim + timedelta(minutes=60, seconds=-1), fim + timedelta(minutes=60),
+                  _t(14, 59), _t(15)):
+        r = eng.analisar_gamet(_g(corpo), "manual", agora=agora)
+        e = _estados(eng, r, _zona(eng, r, "LPPR"), agora)[janela]
+        vistos.append(e)
+        if agora >= fim and agora < _t(15):
+            assert (e == "já passou") is (r["resto"] is not None), agora
+    assert vistos == ["agora", "ainda conta", "ainda conta", "ainda conta",
+                      "já passou", "já passou", "já passou"]
 
 
-def test_fora_da_validade_ja_passou(eng):
-    """GAMET expirado: não há resto do período (nao_lidos=None) → "já passou"."""
-    r = eng.analisar_gamet(G020900, "manual", agora=_t(16, 0, 2))
-    ne = _zona(eng, r, "LPBG")
-    assert not r["activo"] and r["resto"] is None and r["blocos_nao_lidos"]
-    notas = eng.annotate_window_notes(ne["notas"], r["ini"], now=_t(16, 0, 2))
-    assert {e for _, _, e in eng.tabela_alcance(ne, notas, r["blocos"], None)[0]} == {"já passou"}
+def test_janela_fora_da_validade_conta_sempre(eng):
+    g = _g("SFC VIS:03/05 N OF N3900 0800M FG")
+    for agora in (_t(9), _t(12, 30), _t(14, 59)):
+        r = eng.analisar_gamet(g, "manual", agora=agora)
+        assert r["resto"] is None
+        assert _estados(eng, r, _zona(eng, r, "LPPR"), agora) == {"03–05Z": "ainda conta"}
+    assert _estados(eng, r, _zona(eng, r, "LPPR"), _t(15)) == {"03–05Z": "já passou"}
 
 
-def test_janela_ambigua_tambem_ainda_conta(eng):
-    b = eng.MetBlock("VIS", eng.FIR_POLYGON, 800, "", window="09–11Z", janela_ambigua=True)
+def test_mesma_janela_dois_estados_duas_linhas(eng):
+    """Um fenómeno que ainda conta não arrasta o outro com a mesma janela."""
+    vis = eng.MetBlock("VIS", eng.FIR_POLYGON, 800, "", window="09–11Z", janela_ambigua=True)
+    ts = eng.MetBlock("TS", eng.FIR_POLYGON, "OCNL", "", window="09–11Z")
     reg = {"polygon": eng.FIR_POLYGON, "decision": "NO-GO", "reasons": []}
-    nota = ["VIS: apenas 09–11Z — já terminou às 11Z"]
-    assert eng.tabela_alcance(reg, nota, [b], [])[0][0][2] == "ainda conta"
-    b.janela_ambigua = False
-    assert eng.tabela_alcance(reg, nota, [b], [])[0][0][2] == "já passou"
-    # outro fenómeno com a mesma janela não segura este
-    b2 = eng.MetBlock("TS", eng.FIR_POLYGON, "OCNL", "", window="09–11Z", janela_ambigua=True)
-    assert eng.tabela_alcance(reg, nota, [b, b2], [])[0][0][2] == "já passou"
+    notas = [f"{x}: apenas 09–11Z — já terminou às 11Z" for x in ("VIS", "TS")]
+    per = (_t(9), _t(15), _t(13))
+    assert eng.tabela_alcance(reg, notas, [vis, ts], (), per)[0] == [
+        ("09–11Z", "Visibilidade 800 m", "ainda conta"),
+        ("09–11Z", "Trovoada OCNL", "já passou")]
+    # sem o período (ou fora dele), como na 7.6: uma linha, "já passou"
+    for p in (None, (_t(9), _t(15), _t(15)), (None, None, _t(13))):
+        assert eng.tabela_alcance(reg, notas, [vis, ts], (), p)[0] == [
+            ("09–11Z", "Visibilidade 800 m · Trovoada OCNL", "já passou")]
+    # sem blocos decide a janela; um AIRMET conta sempre
+    assert eng.tabela_alcance(reg, notas, None, (), per)[0][0][2] == "já passou"
+    assert eng.tabela_alcance(reg, notas, None, (), (_t(9), _t(15), _t(11, 59)))[0][0][2] == \
+        "ainda conta"
+    a = eng.MetBlock("VIS", eng.FIR_POLYGON, 800, "", window="09–11Z", origem="AIRMET 1")
+    assert eng.tabela_alcance(reg, ["AIRMET 1 VIS: apenas 09–11Z — já terminou às 11Z"], [a],
+                              (), per)[0][0][2] == "ainda conta"
+
+
+def _coerente(eng, r, agora, nome=""):
+    """Cada fenómeno/janela de cada zona: "já passou" exactamente quando todos
+    os blocos dele que tocam a zona estão nos ignorados do resto do período e
+    não há cópia de texto não lido; senão nunca "já passou"."""
+    ign = {id(b) for b in (r["resto"] or {}).get("ignorados", [])}
+    n = {"já passou": 0, "ainda conta": 0}
+    for reg in r["regioes"]:
+        notas = eng.annotate_window_notes(reg.get("notas"), r["ini"], now=agora)
+        for nota in notas:
+            m = eng._NOTA_RE.match(nota)
+            mj = re.match(r"(\d\d–\d\dZ)", m.group("resto")) if m else None
+            if not mj:
+                continue
+            (_, _, estado), = eng.tabela_alcance(reg, [nota], r["blocos"], r["blocos_nao_lidos"],
+                                                 (r["ini"], r["fim"], agora))[0]
+            contam = tocam = 0
+            for b in r["blocos"] + r["blocos_nao_lidos"]:
+                rot = " ".join(x for x in (b.origem, eng._PHENOM_LABEL.get(b.phenomenon,
+                                                                         b.phenomenon)) if x)
+                if (rot, b.window) != (m.group("rot"), mj.group(1)) or \
+                        not b.polygon.intersection(reg["polygon"]).area > 0:
+                    continue
+                tocam += 1
+                contam += id(b) not in ign
+            assert tocam, (nome, nota)
+            assert (estado == "já passou") is (contam == 0), (nome, agora, nota, estado)
+            if estado in n:
+                assert "já terminou" in nota
+                n[estado] += 1
+    return n
+
+
+def test_coerente_nos_reais(eng):
+    for g, horas in ((G020900, [(h, m, 2) for h in range(9, 15) for m in (0, 37)]),
+                     (G200900, [(h, m) for h in range(9, 15) for m in (0, 30, 59)])):
+        tot = {"já passou": 0, "ainda conta": 0}
+        for h in horas:
+            for k, v in _coerente(eng, eng.analisar_gamet(g, "manual", agora=_t(*h)), _t(*h)).items():
+                tot[k] += v
+        assert min(tot.values()) > 0, tot
+
+
+def test_arquivo_tabela_coerente_com_o_resto(eng):
+    if not (DADOS / "gamets").exists():
+        pytest.skip("sem dados/")
+    tot = {"já passou": 0, "ainda conta": 0}
+    for f in sorted((DADOS / "gamets").rglob("*.txt")):
+        t = f.read_text(encoding="utf-8")
+        ini, fim, _ = eng.parse_validity(t)
+        if not ini or not any(b.window for b in eng.parse_gamet(t)[0]):
+            continue
+        for h in (2.5, 3, 3.5, 4, 5.9):
+            agora = ini + timedelta(hours=h)
+            r = eng.analisar_gamet(t, "manual", agora=agora)
+            for k, v in _coerente(eng, r, agora, f.name).items():
+                tot[k] += v
+    assert min(tot.values()) > 20, tot
 
 
 @pytest.mark.skipif(not shutil.which("pdftotext"), reason="sem pdftotext")
-def test_pdf(eng, tmp_path, monkeypatch):
-    r = eng.analisar_gamet(G020900, "manual", agora=AG)
-    monkeypatch.setitem(eng.__dict__, "annotate_window_notes", lambda notas, ini: [
-        n + " — já terminou às 11Z" if n.endswith("09–11Z") else n for n in notas or ()])
+@pytest.mark.parametrize("corpo, estado", [
+    ("SFC VIS:09/12 N OF N3900 0800M FG", "ainda conta"),
+    ("SFC VIS:03/05 N OF N3900 0800M FG", "ainda conta"),
+    ("SFC VIS:09/11 N OF N3900 0800M FG 11/12 BR", "ainda conta"),
+    ("SFC VIS:09/11 N OF N3900 0800M FG", "já passou"),
+])
+def test_pdf(eng, tmp_path, corpo, estado):
+    """Os três casos do revisor às 12:30Z, com os argumentos das interfaces (a
+    NiceGUI não passa o vento)."""
+    agora = _t(12, 30)
+    r = eng.analisar_gamet(_g(corpo), "manual", agora=agora)
     f = tmp_path / "b.pdf"
-    txt = {}
-    for nome, extra in (("sem", (None,)), ("com", (r["blocos_nao_lidos"],))):
-        f.write_bytes(eng.generate_pdf(r["regioes"], G020900, r["fz"], r["qnh"],
-                                       r["validity_label"], r["wind"], r["blocos"], *extra))
-        txt[nome] = subprocess.run(["pdftotext", "-layout", str(f), "-"], capture_output=True,
-                                   text=True).stdout
-    assert "ainda conta" in txt["com"]
-    assert "ainda conta" not in txt["sem"] and "já passou" in txt["sem"]
+    for vento in (r["wind"], None):
+        f.write_bytes(eng.generate_pdf(r["regioes"], r["texto"], r["fz"], r["qnh"],
+                                       r["validity_label"], vento, r["blocos"],
+                                       r["blocos_nao_lidos"], (r["ini"], r["fim"], agora)))
+        txt = subprocess.run(["pdftotext", "-layout", str(f), "-"], capture_output=True,
+                             text=True).stdout
+        assert f"({estado})" in txt
+        assert ("(já passou)" in txt) is (estado == "já passou")
 
 
-def test_as_interfaces_passam_as_copias(app_path):
-    """O PDF das duas interfaces recebe r["blocos_nao_lidos"]."""
+def test_as_interfaces_passam_tudo(app_path):
+    """O PDF das duas interfaces recebe os blocos, as cópias e o período."""
     src = app_path.read_text(encoding="utf-8")
-    assert re.search(r'generate_pdf\(dynamic_regions,[^#]*?_r\.get\("blocos_nao_lidos"\)', src)
+    assert re.search(r'generate_pdf\(dynamic_regions,[^#]*?_r\.get\("blocos"\),\s*'
+                     r'_r\.get\("blocos_nao_lidos"\) or \(\),\s*'
+                     r'\(_r\.get\("ini"\), _r\.get\("fim"\), _agora\)', src)
     ng = (RAIZ / "nicegui_app" / "main.py").read_text(encoding="utf-8")
-    assert re.search(r'_gerar_pdf, r\["regioes"\],[^#]*?r\.get\("blocos_nao_lidos"\)', ng)
+    assert re.search(r'_gerar_pdf, r\["regioes"\],[^#]*?None, r\["blocos"\], '
+                     r'r\["blocos_nao_lidos"\],\s*\(r\["ini"\], r\["fim"\], datetime\.now', ng)
 
 
 # ------------------------------------------------- 3. o CB no aviso da coordenada

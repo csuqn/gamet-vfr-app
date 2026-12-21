@@ -649,7 +649,7 @@ texto).** GAMET real 191500/192100 com `SIGMET APPLICABLE:U02` (SFC/FL030,
 terminado às 16Z): às 20Z, com o U05 (FL160/400) em vigor, o aviso dizia "U02, a
 partir do FL160", e das 16 às 19Z "SIGMET APLICÁVEL". Agora um referido que se
 **sabe** terminado (`sigmets_terminados`) diz sempre "já não está em vigor", haja
-ou não outros; com vários ids, um aviso para os terminados e outro só para os
+ou não outros; um id repetido conta uma vez; com vários ids, um aviso para os terminados e outro só para os
 restantes (activos ou desconhecidos, como antes); o nível GO COND. do aviso é o do
 SIGMET referido, nunca o de outro. Regiões, faixa e decisões iguais.
 
@@ -1128,11 +1128,18 @@ partir das …" (7.2.2) continua em `annotate_window_notes`, mas a tabela mostra
 só "já passou". Decisões, motivos e `region["notas"]` iguais
 (`comparar_versoes.py` 7.2.2 → 7.3, 181 GAMETs, com e sem `--indice`: 0/0). A
 NiceGUI fica como estava. `test_v722.test_painel_da_zona` passa a verificar a
-tabela. Testes em `test_v73.py` (no arquivo, nenhuma nota se perde). Desde a 7.6.1 o PDF passa a
-`tabela_alcance` as cópias `r["blocos_nao_lidos"]` (7.5), com o GAMET em vigor:
-uma janela terminada que o resto do período ainda conta na zona (cópia de um
-texto não lido, ou bloco `janela_ambigua`) diz "ainda conta" em vez de "já
-passou" (`_ainda_conta`). Fora da validade (`nao_lidos=None`), como antes.
+tabela. Testes em `test_v73.py` (no arquivo, nenhuma nota se perde). Desde a 7.6.1 a tabela (que só o
+PDF desenha) usa **o critério do resto do período**: `_ja_nao_conta(b, ini, fim,
+agora)`, sobre `_janela_util`, é a função única de `resto_do_periodo` e de
+`_ainda_conta`. Com o GAMET em vigor, uma janela terminada diz "ainda conta"
+enquanto o resto a conta na zona — margem de 1 h (09/12 até às 13:00 exactas),
+janela fora da validade (`03/05` num 09–15Z), janela ambígua, cópia de um texto
+não lido (`r["blocos_nao_lidos"]`, 7.5) — e "já passou" só depois; se só parte dos
+fenómenos da janela ainda conta, são duas linhas. `generate_pdf(…, blocos,
+nao_lidos, periodo=(ini, fim, agora))` nas duas interfaces (a NiceGUI passou a dar
+também `r["blocos"]`: o PDF dela mostra os valores nessa tabela, a origem da base
+e a precipitação, como o do Streamlit). Fora da validade, ou sem `periodo`, como
+na 7.6. Só texto.
 
 **Painel da zona (7.4, pedido do Duarte a 3/5-dez-2026; só apresentação).**
 Captura da Zona 3 às 12:37 (GAMET real 020900/021500): um NO-GO grande de uma
@@ -1309,7 +1316,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3409 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 73 do `test_v761.py` + 32 do `test_regras_piloto.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3380 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3416 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3387 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1754,7 +1761,9 @@ python3 -m pytest
 - `tests/test_v761.py` — correcções do W51 (7.6.1) contra o motor da **7.6**
   (`tests/referencia/app_7_6.py`): aviso do SIGMET referido terminado (GAMET real
   191500 com os U02, U04 e U05 reais; vários ids; activo/desconhecido igual),
-  tabela de alcance com as cópias da 7.5 (020900: "ainda conta", PDF), CB no aviso
+  tabela de alcance coerente com o resto do período (020900, margem ao segundo,
+  janela fora da validade, PDF; em todo o arquivo "já passou" ⇔ o resto já não
+  conta esse fenómeno na zona), CB no aviso
   das coordenadas, minutos impossíveis (toda a FIR ∩ superfície, `MT ABV`, Secção
   II, formas que não mudam, boletins iguais, 70 textos gerados nunca mais
   permissivos), motivos do fim do período no `comparar_piloto.py` (200900), frase
@@ -2076,7 +2085,11 @@ Tarefa agendada às 08:00 (Lisboa). Cadeia:
 
 1. `scripts/analisar.py` — leitura pelo parser (determinística, não é agente).
 2. `piloto` × N — um por GAMET das últimas 24 h, em paralelo, **às cegas**: só o
-   texto do GAMET e `docs/regras-piloto.md`.
+   texto do GAMET e `docs/regras-piloto.md`. Lançam-se com o tipo de agente
+   **`Explore`** (não recebe este ficheiro no contexto; verificado a
+   21-dez-2026), com o corpo de `.claude/agents/piloto.md` como instruções, o
+   caminho de `docs/regras-piloto.md` e o do ficheiro do GAMET. O tipo `piloto`
+   traz o `CLAUDE.md` no contexto: só como recurso.
 3. `scripts/comparar_piloto.py` — lê a tabela de cada piloto e a decisão da
    app (só o texto do GAMET, modo manual) e lista os pontos em que diferem,
    na decisão principal e na do **fim do período** (o «Resto do período» às
