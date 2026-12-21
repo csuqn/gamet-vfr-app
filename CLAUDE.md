@@ -473,6 +473,46 @@ Três pormenores que já causaram erros reais:
   (`conftest._regra_71_desligada`: `_corte_mt` nunca parte = a 7.0), como a
   regra da 7.0; o `test_v43.test_arquivo_250300_secn2_janela_a_meio_da_linha`
   (GAMET 250300, nota da Secção II contra a 4.2) também.
+- **`MT ABV nnnHFT AMSL` logo a seguir à área: a linha inteira só no relevo**
+  (7.6, opção A do Duarte a 21-dez-2026; mudança de leitura, limiares iguais;
+  GAMETs reais 190900, 191500, 192100, 200300 e 200900 de 19/20-dez-2026: `SFC
+  VIS:… 09/12 N OF N3900 MT ABV 050HFT AMSL LCA 0400-1000M SN/FG`, `SIG CLD:… N OF
+  N3900 MT ABV 050HFT AMSL LCA BKN 002-008/010HFT AGL`). Até à 7.5.1 os valores
+  valiam em toda a área, com aviso, e no SIG CLD o próprio `050HFT AMSL` era lido
+  como base ("BASE 0ft" junto ao relevo). Agora, **na SFC VIS e no SIG CLD**, os
+  valores contam só na área ∩ superfície ∩ quadrículas inteiras com MEF ≥ nível
+  escrito, **sem folga** (Viseu, MEF 4900, fica fora de `050HFT`), com a janela
+  escrita antes (sem janela, todo o período) e o LCA escrito depois; o nível nunca
+  é base. `_mt_inicio` decide pela linha toda, só com esta forma: [campo] [`HH/HH`]
+  + área (`N/S/E/W OF`, `BTN`, `D OF LINE`, com ou sem AND, minutos < 60) e/ou
+  superfície + `MT ABV nnnHFT|nnnnFT AMSL` + lista branca — na VIS a da 7.1
+  (`_mt_vis_lista_branca`, e nenhum valor fora de 100–9999 m), no SIG CLD
+  `_mt_cld_lista_branca`: só bases lidas por `_CLD_BASE_RE` com a quantidade
+  escrita, em AGL ou sem referência, pelo menos uma BKN/OVC, LCA e pontuação. **Na
+  dúvida é exactamente a 7.5.1, com o aviso de então**: CB/TCU, tipo de nuvem,
+  OBSC, IN CLD, base AMSL, só SCT/FEW, dois `MT ABV`, algo com ar de área, janela
+  ou superfície depois, LCA entre a área e o `MT ABV`, sem área nem superfície,
+  `ENTIRE FIR`, diagonal, cardinal solto antes de `BTN`, coordenada com algarismos
+  a mais, nível ilegível, intersecção vazia, janela depois da área, superfície a
+  meio da linha, ou uma linha anterior que pode trazer parte da área (só com área,
+  ou a acabar em `AND`/`OR`/`EXC` ou `HH/HH SUP`). No SIG CLD um `MT ABV` depois de
+  um valor continua como na 7.0. **A linha não é partida** e `current_polygon` não
+  muda: uma linha de continuação sem área fica com a área da subentrada, e um CB
+  colado a seguir continua em toda a FIR (4.9). As leituras `_modo42/475/476`
+  aplicam a mesma área: a garantia não a anula. Aviso "Valor só junto ao relevo"
+  com texto próprio (`_FRASE_MT_76`), **sempre aberto** (`aviso_visivel`; o da
+  7.1 continua em "A ter em conta"), e nota de alcance também para a BASE. Outros
+  campos, Secção II e AIRMET sintético iguais. **Mais permissivo do que a 7.5.1**,
+  de propósito: (1) fora do relevo, onde a linha deixa de contar; (2) no relevo, só
+  porque o nível já não é base — com uma base ≥ 500 ft (`BKN 006/010HFT`) dá
+  MARGINAL, a 7.5.1 dava NO-GO pela "BASE 0ft". No 200900 a principal continua 52
+  NO-GO e o resto do período às 12:30, 13:30 e 14:59Z passa de 32 NO-GO / 20 GO a
+  9 NO-GO (LPBG, LPBR, LPCH, LPMI, LPSE, LPVR, LP53, LP55, LP66) / 43 GO.
+  `comparar_versoes.py` 7.5.1 → 7.6 no arquivo a 21-dez-2026 (268 GAMETs, com e
+  sem `--indice`): 0 mais permissivas, 0 mais severas na decisão principal. Contra
+  a 7.5.1 (`tests/referencia/app_7_5_1.py`, cópia fixa do `app.py` do main a8471a4;
+  não editar; `test_v76.py`). `conftest._regra_71_desligada` desliga também esta
+  leitura (`_corte_mt` → None). `scripts/analisar.py` conhece `FLnnn/nnn`.
 - **Limiares de VIS e BASE pelo AIP português** (5.0, decisão do Duarte a
   15-nov-2026; mudança de regras, leitura igual). VIS MARGINAL passa de < 3000 m
   para **< 5000 m**: 5 km é o mínimo VMC do SERA.5001 no espaço G abaixo de
@@ -1226,7 +1266,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3159 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 82 do `test_v751.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3130 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3307 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 82 do `test_v751.py` + 148 do `test_v76.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3278 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1657,6 +1697,17 @@ python3 -m pytest
   a mais nunca mais permissivos (52 pontos e grelha; principal, resto e linha do
   tempo; cada bloco da 7.5 dominado) e 60 sem elas idênticos. Outras sementes:
   `GAMET_SEMENTE=n GAMET_CASOS=250`
+- `tests/test_v76.py` — `MT ABV` logo a seguir à área (7.6): os 5 GAMETs reais de
+  19/20-dez (blocos no relevo ≥ limiar, outras linhas iguais à 7.5.1, principal
+  igual, resto do 200900 com os 9 pontos do relevo NO-GO e 43 GO, avisos sempre
+  abertos, nota da BASE, `analisar.py` sem alertas, Streamlit); sem folga no MEF;
+  formas lidas; ~80 formas em dúvida exactamente iguais à 7.5.1 (blocos, avisos,
+  regiões, resto); outros campos, Secção II e AIRMET iguais; garantias, CB colado,
+  continuação e texto não lido; contra o motor da **7.5.1**
+  (`tests/referencia/app_7_5_1.py`): 120 textos gerados (outras linhas iguais,
+  valores da linha ∩ relevo, fora do relevo igual à 7.5.1 sem a linha, principal e
+  resto) e arquivo congelado idêntico (manual e `arquivo_hist`). Outras sementes:
+  `GAMET_SEMENTE=n GAMET_CASOS=300`
 - `tests/test_arquivo_congelado.py` — arquivo congelado: corte pelo carimbo do
   nome (fronteira, sem carimbo), cópia só até ao corte (gamets, sigmets,
   índice; o real intacto), sem arquivo, e os testes lêem exactamente a cópia

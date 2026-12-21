@@ -236,7 +236,10 @@ Em cada zona, a app aplica estas regras. Fica a pior decisão que se aplicar.
 - **Montanha acima de um nível** (`SFC VIS:… MT ABV 035HFT AMSL 0200-5000M SN`,
   desde a 7.1, só na visibilidade): o valor que vem depois conta só nas quadrículas de relevo (MEF) com
   3500 ft ou mais — junto às serras, não necessariamente na pista —, e a app
-  avisa-o com os aeródromos abrangidos.
+  avisa-o com os aeródromos abrangidos. Desde a 7.6, com o `MT ABV` logo a
+  seguir à área (`N OF N3900 MT ABV 050HFT AMSL LCA BKN 002-008/010HFT AGL`), na
+  visibilidade e nas nuvens, a linha inteira conta só nas quadrículas dessa área
+  com relevo a esse nível ou mais, com o aviso sempre aberto.
 - **Bases em AMSL** são convertidas para AGL contra a **elevação máxima** do
   terreno na zona (MEF do SkyDemon por quadrícula de 1° × 30'), ou seja, a
   pior situação que se encontra lá.
@@ -317,7 +320,7 @@ Algarve não afecta Lisboa.
 
 ## 10. Qualidade e testes
 
-- **3159 testes automáticos** cobrem a leitura do texto, a geometria, as
+- **3307 testes automáticos** cobrem a leitura do texto, a geometria, as
   decisões, os dados aeronáuticos e a app completa. Cada erro alguma vez
   encontrado tem um teste que impede que volte a aparecer.
 - **Verificação cruzada:** em centenas de GAMETs gerados, a decisão de cada
@@ -337,7 +340,7 @@ Algarve não afecta Lisboa.
 pip install -r requirements.txt -r requirements-dev.txt
 streamlit run app.py               # a app principal (Streamlit)
 cd nicegui_app && python main.py   # a versão de reserva (NiceGUI), http://localhost:8080
-python3 -m pytest                  # os testes (3159)
+python3 -m pytest                  # os testes (3307)
 ```
 
 | Ficheiro / pasta | Conteúdo |
