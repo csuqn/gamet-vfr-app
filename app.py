@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.6.2"
+APP_VERSION = "7.6.3"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -6399,6 +6399,11 @@ _FRASE_NAO_LIDO_75 = (" Na área deste texto, o «Resto do período» e a linha 
 _ANTES_DO_INICIO = timedelta(hours=2)
 
 
+# (7.6.3) Até quanto antes do fim do GAMET em vigor se diz que o novo ainda
+# não foi publicado (emissão ~1 h antes do fim; o anterior sai ~45 min antes).
+_RECURSO_PERTO_DO_FIM = timedelta(hours=2)
+
+
 def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                    boletins_fonte="", indice=None, entrada=None, agora=None,
                    boletins_arquivo=None):
@@ -6484,10 +6489,22 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
         av.append(("aviso", "📚 **GAMET DO ARQUIVO — não é o GAMET actual.** Serve para rever "
                             "uma situação passada; não o uses para planear um voo."))
     elif fonte == "arquivo_recurso":
-        av.append(("aviso", "🕓 **O IPMA ainda não publicou o novo GAMET** (o anterior é retirado "
-                            "cerca de 45 min antes da emissão). A mostrar o **último GAMET "
-                            "arquivado, ainda em vigor**. Recarrega dentro de alguns "
-                            "minutos para obter o novo."))
+        # (7.6.3, pedido do Duarte a 22-dez-2026) A frase do intervalo antes
+        # da emissão só quando o GAMET seguinte está para sair (o IPMA emite
+        # cerca de 1 h antes do fim do que está em vigor e retira-o ~45 min
+        # antes). Fora disso a página não trouxe o GAMET por outra razão (site
+        # em baixo, página mudada): às 17:25 com o 15–21Z dizia-se "ainda não
+        # publicou o novo".
+        if fim and timedelta(0) <= fim - agora <= _RECURSO_PERTO_DO_FIM:
+            av.append(("aviso", "🕓 **O IPMA ainda não publicou o novo GAMET** (o anterior é retirado "
+                                "cerca de 45 min antes da emissão). A mostrar o **último GAMET "
+                                "arquivado, ainda em vigor**. Recarrega dentro de alguns "
+                                "minutos para obter o novo."))
+        else:
+            av.append(("aviso", "🕓 **Não foi possível obter o GAMET do IPMA** (o site não "
+                                "respondeu ou a página veio sem GAMET). A mostrar o **último "
+                                "GAMET arquivado, ainda em vigor** — é o mesmo que o IPMA tem "
+                                "publicado. Recarrega mais tarde."))
 
     # SIGMETs. Três casos:
     #  · GAMET actual (IPMA ou recurso ao arquivo): os SIGMET/AIRMET em vigor
