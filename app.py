@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.6.1"
+APP_VERSION = "7.6.2"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -141,6 +141,12 @@ h3 { font-size: 0.8rem !important; letter-spacing: 0.1em; text-transform: upperc
 .gv-lin-l { font-size:12px; color:#8FA3B5; }
 .gv-lin .gv-chip { flex-shrink:0; }
 .gv-zinfo { font-size:13px; color:#B7C4D0; margin:6px 2px; }
+/* 7.6.2 — precipitação em destaque no painel da zona (só apresentação) */
+.gv-zprec { border-radius:8px; background:#172A3A; border:1px solid #2E4A63; padding:8px 10px; margin:8px 0 6px; }
+.gv-zprec-l { font-size:12px; font-weight:600; letter-spacing:.04em; color:#9CD2FF; }
+.gv-zprec-v { font-size:16px; font-weight:600; color:#E6EDF3; margin-top:2px; }
+.gv-zprec-n { font-size:14px; color:#F1E7C8; margin-top:4px; }
+.gv-zprec-f { font-size:12px; color:#8FA3B5; margin-top:4px; }
 .gv-gtit { font-size:12px; font-weight:600; letter-spacing:.04em; color:#9CD2FF; text-transform:uppercase; }
 .gv-grupo .gv-mot { margin-top:6px; }
 .gv-grupo.gv-passou .gv-gtit { color:#7D8E9E; }
@@ -7289,6 +7295,24 @@ def precip_legivel(ip, curto=False):
     return txt + "."
 
 
+def html_precip(ip):
+    """(7.6.2, pedido do Duarte a 22-dez-2026) A precipitação de `info_precip`
+    num cartão próprio do painel da zona: o que cai em destaque, a nota das
+    pistas de terra e, em pequeno, "informativo, não entra na decisão". Só
+    apresentação — as decisões não mudam."""
+    if not ip:
+        return ""
+    val = ip["texto"] + (" (local)" if ip["lca"] else "")
+    val = val[:1].upper() + val[1:]
+    rod = ("Só em parte da zona · " if ip["parcial"] else "") + \
+        "Informativo, não entra na decisão."
+    nota = (f'<div class="gv-zprec-n">⚠️ {_e(_PRECIP_NOTA_PISTA[:1].upper() + _PRECIP_NOTA_PISTA[1:])}.</div>'
+            if ip["nota_pista"] else "")
+    return (f'<div class="gv-zprec"><div class="gv-zprec-l">🌧️ PRECIPITAÇÃO</div>'
+            f'<div class="gv-zprec-v">{_e(val)}</div>{nota}'
+            f'<div class="gv-zprec-f">{_e(rod)}</div></div>')
+
+
 def base_informativa(region, blocos):
     """(7.2, pedido do Duarte a 29-nov-2026) A base de nuvem da região quando
     não é motivo (≥ 1000 ft AGL: não decide), como célula INFO com o
@@ -7894,9 +7918,7 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=
     bi = base_informativa(region, blocos)
     if bi:
         info.append(motivo_legivel(bi, com_nivel=False) + " — informativo, não entra na decisão")
-    ip = info_precip(region, blocos)
-    if ip:
-        info.append(precip_legivel(ip))
+    prec = html_precip(info_precip(region, blocos))
     corpo = ""
     if agora_l or not passou_l:
         tit = "O QUE CONTA AGORA" if agora is not None else ("PREVISTO" if com_horas else "")
@@ -7904,6 +7926,7 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=
             corpo += f'<div class="gv-ztit">{_e(tit)}</div>'
         corpo += "".join(agora_l) if agora_l else \
             '<div class="gv-lin"><div class="gv-lin-t"><div class="gv-lin-v">Sem fenómenos significativos.</div></div></div>'
+    corpo += prec
     if info:
         corpo += "".join(f'<p class="gv-zinfo">{_e(x)}</p>' for x in info)
     if passou_l:

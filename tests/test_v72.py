@@ -148,9 +148,11 @@ def test_painel_da_zona(eng):
     (reg,) = r["regioes"]
     h = eng.html_zona(1, reg, 100.0, r["regioes"], blocos=r["blocos"])
     t = _texto(h)
-    assert ("Precipitação: aguaceiros de chuva — informativo, não entra na decisão; "
-            "pistas de terra podem estar encharcadas — confirmar o estado da pista.") in t
-    assert 'class="gv-zinfo"' in h       # 7.4: linha informativa do painel
+    # 7.6.2: cartão próprio, em destaque (antes uma linha cinzenta gv-zinfo)
+    assert "PRECIPITAÇÃO" in t and "Aguaceiros de chuva" in t
+    assert "Pistas de terra podem estar encharcadas — confirmar o estado da pista." in t
+    assert "Informativo, não entra na decisão." in t
+    assert 'class="gv-zprec"' in h and 'class="gv-zprec-v"' in h
 
 
 def test_html_escapado(eng):
@@ -159,7 +161,7 @@ def test_html_escapado(eng):
     b = eng.MetBlock("VIS", box(-10, 37, -6, 41), 6000, "")
     b.precip = "RA"
     h = eng.html_zona(1, reg, 10.0, [reg], blocos=[b])
-    assert "<script" not in h and "chuva" in h
+    assert "<script" not in h and "chuva" in h.lower()   # 7.6.2: "Chuva" no cartão
 
 
 def test_sem_precipitacao_nao_ha_linha(eng):
@@ -253,7 +255,7 @@ def test_app_streamlit_mostra_a_precipitacao(app_path):
     md = [m.value for m in at.markdown]
     zona = next(m for m in md if 'class="gv-zona"' in m)
     quadro = next(m for m in md if 'class="gv-quadro"' in m)
-    assert "Precipitação: chuva (local)" in _texto(zona)
+    assert "PRECIPITAÇÃO Chuva (local)" in _texto(zona)    # 7.6.2: cartão próprio
     assert "Precipitação" in _texto(quadro)
 
 

@@ -1141,6 +1141,15 @@ também `r["blocos"]`: o PDF dela mostra os valores nessa tabela, a origem da ba
 e a precipitação, como o do Streamlit). Fora da validade, ou sem `periodo`, como
 na 7.6. Só texto.
 
+**Precipitação em destaque (7.6.2, pedido do Duarte a 22-dez-2026; só
+apresentação).** No painel da zona a precipitação deixa de ser uma linha cinzenta
+(`gv-zinfo`) e passa a um cartão próprio (`html_precip`, classes `gv-zprec*`):
+"🌧️ PRECIPITAÇÃO", o que cai em destaque ("Chuvisco, chuva (local)"), a nota das
+pistas de terra em amarelo claro (só `+RA`/`SHRA`) e, em pequeno, "Só em parte da
+zona · Informativo, não entra na decisão." Sem filete de cor, para não se
+confundir com um nível. Quadro, PDF e NiceGUI iguais; decisões iguais. Testes em
+`test_v762.py`; `test_v72` passa a esperar o cartão.
+
 **Painel da zona (7.4, pedido do Duarte a 3/5-dez-2026; só apresentação).**
 Captura da Zona 3 às 12:37 (GAMET real 020900/021500): um NO-GO grande de uma
 janela 09–11Z que já tinha passado, o GO de agora numa linha pequena e a mesma
