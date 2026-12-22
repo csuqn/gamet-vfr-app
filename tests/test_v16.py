@@ -333,7 +333,10 @@ def test_app_recurso_ponta_a_ponta(app_path, monkeypatch):
     [b for b in at.button if "Analisar" in b.label][0].click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert "ainda não publicou o novo GAMET" in " ".join(w.value for w in at.warning)
+    # 7.6.3: a frase do intervalo antes da emissão só a ≤ 2 h do fim
+    esperado = ("ainda não publicou o novo GAMET" if fim - agora <= timedelta(hours=2)
+                else "Não foi possível obter o GAMET do IPMA")
+    assert esperado in " ".join(w.value for w in at.warning)
     erros = " ".join(e.value for e in at.error)
     v = veredicto(at)   # 3.0: SIGMET "N OF N4000" → só a sua área
     assert "SIGMET 5" in erros and v.startswith("NO-GO em") and "100%" not in v, v

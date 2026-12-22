@@ -1150,6 +1150,16 @@ zona · Informativo, não entra na decisão." Sem filete de cor, para não se
 confundir com um nível. Quadro, PDF e NiceGUI iguais; decisões iguais. Testes em
 `test_v762.py`; `test_v72` passa a esperar o cartão.
 
+**Aviso do GAMET de recurso (7.6.3, pedido do Duarte a 22-dez-2026; só
+texto).** Às 17:25Z o site do IPMA não respondia (ConnectTimeout desde as 16:27Z)
+e a app mostrava o 15–21Z do arquivo com "O IPMA ainda não publicou o novo
+GAMET", que só faz sentido quando o seguinte está para sair. Essa frase fica só
+até `_RECURSO_PERTO_DO_FIM` (2 h) antes do fim do GAMET mostrado; antes disso, "Não
+foi possível obter o GAMET do IPMA (o site não respondeu ou a página veio sem
+GAMET) … último GAMET arquivado, ainda em vigor". Decisões iguais. Testes em
+`test_v763.py`; `test_v16.test_app_recurso_ponta_a_ponta` espera a frase certa
+para a hora a que corre.
+
 **Painel da zona (7.4, pedido do Duarte a 3/5-dez-2026; só apresentação).**
 Captura da Zona 3 às 12:37 (GAMET real 020900/021500): um NO-GO grande de uma
 janela 09–11Z que já tinha passado, o GO de agora numa linha pequena e a mesma
