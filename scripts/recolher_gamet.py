@@ -200,6 +200,17 @@ def main() -> int:
             print("Falha ao construir o índice:", exc)
 
 
+# Código de saída quando NENHUM endereço do IPMA aceitou a ligação. O workflow
+# usa-o para passar a recolha a outra máquina ao fim de duas voltas seguidas.
+SEM_LIGACAO = 3
+
+
+def _so_erros_de_ligacao(texto):
+    """O IPMA não respondeu a nada (≠ respondeu sem GAMET, ou com HTTP xxx)."""
+    tentativas = [l for l in texto.splitlines() if l.startswith("• ")]
+    return bool(tentativas) and all("→ erro de ligação" in l for l in tentativas)
+
+
 def _recolher() -> int:
     rede = _carregar_rede()
     agora = datetime.now(timezone.utc)
@@ -219,7 +230,8 @@ def _recolher() -> int:
             f.write(f"{agora:%Y-%m-%dT%H:%MZ} {texto.splitlines()[0]}"
                     + (f" [{detalhe}]" if detalhe else "") + "\n")
         print("FALHA:", texto)
-        return 0          # não falhar o workflow — a falha fica registada
+        # Não falha o workflow — a falha fica registada acima
+        return SEM_LIGACAO if _so_erros_de_ligacao(texto) else 0
 
     texto = re.sub(r"\s+", " ", texto).strip()
     h = hashlib.sha256(texto.encode()).hexdigest()[:10]

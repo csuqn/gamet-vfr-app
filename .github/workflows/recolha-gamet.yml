@@ -12,6 +12,13 @@ name: Recolha GAMET LPPC
 #   3. o schedule fica só como rede de segurança: se a cadeia partir, basta
 #      uma execução agendada, mesmo atrasada, para a retomar.
 #
+# Máquina sem ligação ao IPMA: entre out. e dez. de 2026, 7 falhas de 5h30
+# coincidiram com uma execução inteira (20 voltas em 20) e passaram na
+# seguinte, noutra máquina. Por isso, ao fim de 2 voltas seguidas sem ligação
+# (código 3 do recolher_gamet.py) o ciclo acaba e o passo final lança a
+# execução seguinte. Se o IPMA não responder a nenhuma, continua a tentar ao
+# mesmo ritmo.
+#
 # O grupo de concorrência garante que nunca correm duas recolhas ao mesmo
 # tempo (uma corre, no máximo uma fica à espera).
 # Repositório público: os minutos de GitHub Actions são gratuitos.
@@ -73,10 +80,19 @@ jobs:
           [ "$DURACAO_MIN" -gt 330 ] && DURACAO_MIN=330
           fim=$(( $(date +%s) + DURACAO_MIN * 60 ))
           n=0
+          sem_ligacao=0
           while :; do
             n=$((n + 1))
             echo "::group::Recolha $n — $(date -u +%H:%MZ)"
-            python scripts/recolher_gamet.py || echo "A recolha falhou nesta volta."
+            rc=0
+            python scripts/recolher_gamet.py || rc=$?
+            if [ "$rc" -eq 3 ]; then
+              sem_ligacao=$((sem_ligacao + 1))
+              echo "Sem ligação ao IPMA ($sem_ligacao volta(s) seguida(s))."
+            else
+              sem_ligacao=0
+              [ "$rc" -eq 0 ] || echo "A recolha falhou nesta volta."
+            fi
             (
               cd dados
               git add -A .
@@ -91,6 +107,10 @@ jobs:
             GUARDAR_PAGINA=0   # a página só se guarda na primeira volta
             [ "$(date +%s)" -ge "$fim" ] && break
             sleep "$INTERVALO_S"
+            if [ "$sem_ligacao" -ge 2 ]; then
+              echo "::warning::Sem ligação ao IPMA nesta máquina; a recolha passa para outra."
+              break
+            fi
           done
           echo "Fim do ciclo: $n recolhas."
 
