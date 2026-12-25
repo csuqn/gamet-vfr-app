@@ -19,6 +19,13 @@ name: Recolha GAMET LPPC
 # execução seguinte. Se o IPMA não responder a nenhuma, continua a tentar ao
 # mesmo ritmo.
 #
+# Outra recolha a gravar no ramo dados (desde 25-dez-2026, num computador do
+# Duarte): cada volta começa por se alinhar com o ramo, para não repetir um
+# boletim que já lá esteja. Se as duas gravarem o mesmo ao mesmo tempo, o
+# indice.json entra em conflito: a cópia volta ao estado do ramo e a volta
+# seguinte recolhe o que faltar. Sem isto o rebase ficava a meio e nenhuma
+# volta gravava até ao fim da execução.
+#
 # O grupo de concorrência garante que nunca correm duas recolhas ao mesmo
 # tempo (uma corre, no máximo uma fica à espera).
 # Repositório público: os minutos de GitHub Actions são gratuitos.
@@ -81,9 +88,18 @@ jobs:
           fim=$(( $(date +%s) + DURACAO_MIN * 60 ))
           n=0
           sem_ligacao=0
+          # Traz o que outra recolha gravou; em conflito, vale o ramo. Sem rede
+          # o fetch também falha e o que está por enviar fica como estava.
+          alinhar() {
+            git -C dados pull -q --rebase --autostash && return 0
+            git -C dados rebase --abort 2>/dev/null || true
+            git -C dados fetch -q origin dados || return 1
+            git -C dados reset -q --hard origin/dados
+          }
           while :; do
             n=$((n + 1))
             echo "::group::Recolha $n — $(date -u +%H:%MZ)"
+            alinhar || echo "Não foi possível alinhar com o ramo dados."
             rc=0
             python scripts/recolher_gamet.py || rc=$?
             if [ "$rc" -eq 3 ]; then
@@ -100,7 +116,8 @@ jobs:
                 echo "Nada de novo."
               else
                 git commit -q -m "Recolha $(date -u +%Y-%m-%dT%H:%MZ)"
-                git pull -q --rebase --autostash && git push -q
+                cd ..
+                alinhar && git -C dados push -q
               fi
             ) || echo "Não foi possível gravar nesta volta; fica para a próxima."
             echo "::endgroup::"

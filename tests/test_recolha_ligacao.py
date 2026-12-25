@@ -80,3 +80,66 @@ python() { echo v >> voltas; return "$(sed -n "$(wc -l < voltas)p" codigos)"; }
 ])
 def test_ciclo_do_workflow(tmp_path, codigos, voltas):
     assert _ciclo(tmp_path, codigos) == voltas
+
+
+def _git(pasta, *args):
+    r = subprocess.run(["git", "-C", str(pasta), *args], text=True, capture_output=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def _duas_recolhas(tmp_path, momento, voltas=3):
+    """O ciclo real, com git real, enquanto outra máquina grava o mesmo GAMET.
+
+    `momento`: "antes" (já lá está quando a volta 2 começa) ou "durante" (é
+    gravado entre a recolha da volta 2 e o push dela). Na volta 3 há um GAMET
+    novo, que tem de chegar ao ramo. Devolve os ficheiros e o índice do ramo.
+    """
+    yaml = pytest.importorskip("yaml")
+    wf = yaml.safe_load((RAIZ / ".github/workflows/recolha-gamet.yml").read_text(encoding="utf-8"))
+    passo = next(p for p in wf["jobs"]["recolher"]["steps"] if p.get("name") == "Recolher em ciclo")
+    remoto = tmp_path / "remoto.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "dados", str(remoto)], check=True)
+    casa = tmp_path / "casa"
+    subprocess.run(["git", "clone", "-q", str(remoto), str(casa)], check=True, capture_output=True)
+    _git(casa, "config", "user.name", "casa")
+    _git(casa, "config", "user.email", "casa@x")
+    _git(casa, "checkout", "-q", "-B", "dados")
+    (casa / "indice.json").write_text("a\n")
+    (casa / "a.txt").write_text("a\n")
+    _git(casa, "add", "-A")
+    _git(casa, "commit", "-qm", "inicio")
+    _git(casa, "push", "-q", "-u", "origin", "dados")
+    subprocess.run(["git", "clone", "-q", str(remoto), str(tmp_path / "dados")], check=True)
+    (tmp_path / "recolher.sh").write_text("""
+n=$(wc -l < voltas)
+outra() { ( cd casa; echo G1 > casa_G1.txt; printf 'a\\ncasa_G1\\n' > indice.json
+            git add -A; git commit -qm casa; git push -q ); }
+[ "$n" = 1 ] && [ "$MOMENTO" = antes ] && outra
+if [ "$n" = 1 ]; then exit 0; fi
+g=G1; [ "$n" -ge 3 ] && g=G2
+cd dados
+grep -lqx $g ./*.txt || { echo $g > gh_$g.txt; ls ./*.txt > indice.json; }
+cd ..
+[ "$n" = 2 ] && [ "$MOMENTO" = durante ] && outra
+exit 0
+""")
+    pre = """
+sleep() { return 0; }
+date() { if [ "$1" = "+%s" ]; then wc -l < voltas; else echo x; fi; }
+python() { echo v >> voltas; bash recolher.sh; }
+: > voltas
+"""
+    corpo = passo["run"].replace("DURACAO_MIN * 60", str(voltas))
+    r = subprocess.run(["bash", "-e", "-c", pre + corpo], cwd=tmp_path, text=True, capture_output=True,
+                       env={**os.environ, "DURACAO_MIN": "1", "INTERVALO_S": "0", "MOMENTO": momento})
+    assert r.returncode == 0, r.stderr
+    return (set(_git(remoto, "ls-tree", "--name-only", "dados").split()),
+            _git(remoto, "show", "dados:indice.json"))
+
+
+@pytest.mark.parametrize("momento", ["antes", "durante"])
+def test_duas_recolhas_nao_encravam_nem_repetem(tmp_path, momento):
+    ficheiros, indice = _duas_recolhas(tmp_path, momento)
+    assert ficheiros == {"a.txt", "indice.json", "casa_G1.txt", "gh_G2.txt"}
+    assert "casa_G1" in indice and "gh_G2" in indice
