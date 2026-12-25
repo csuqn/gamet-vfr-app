@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.6.3"
+APP_VERSION = "7.6.4"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -6404,6 +6404,10 @@ _ANTES_DO_INICIO = timedelta(hours=2)
 _RECURSO_PERTO_DO_FIM = timedelta(hours=2)
 
 
+# (7.6.4) Aviso sempre aberto (aviso_visivel) do recurso ao arquivo sem página.
+_FRASE_SIG_764 = "SIGMET/AIRMET não verificados no IPMA"
+
+
 def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                    boletins_fonte="", indice=None, entrada=None, agora=None,
                    boletins_arquivo=None):
@@ -6519,7 +6523,10 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
     sig, air, verificado, onde = [], [], False, ""
     if fonte in ("ipma", "arquivo_recurso") and boletins is not None:
         sig, air = active_bulletins(boletins, agora)
-        verificado = True
+        # (7.6.4, decisão do Duarte a 25-dez-2026) No recurso ao arquivo só é
+        # "verificado" se a página do IPMA foi vista (boletins_at): o arquivo
+        # pode estar parado e não ter um SIGMET emitido depois do GAMET.
+        verificado = fonte == "ipma" or boletins_at is not None
         onde = ("em vigor no IPMA" if fonte == "ipma"
                 else f"em vigor ({boletins_fonte or 'arquivo'})")
     elif fonte == "arquivo_hist" and indice:
@@ -6595,7 +6602,14 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
             av.append(("aviso", f"⚠️ **Área do AIRMET não reconhecida** — «`{la['texto'].replace('`', '')}`»: "
                                 f"aplicado a **toda a FIR** ({la['area']}). Confirma no texto do "
                                 "AIRMET onde se aplica."))
-    if not verificado:
+    if not verificado and fonte == "arquivo_recurso" and boletins is not None:
+        if not sig:
+            av.append(("aviso", f"⚠️ **{_FRASE_SIG_764}** — a app não conseguiu ver os "
+                                "boletins na página do IPMA e só consultou o arquivo da "
+                                "recolha, que pode estar atrasado. Um SIGMET ou AIRMET "
+                                "emitido depois do GAMET pode faltar aqui. Confirma na "
+                                "página do IPMA antes de voar."))
+    elif not verificado:
         av.append(("info", "ℹ️ SIGMETs do IPMA **não verificados**: o GAMET em análise não "
                            "foi carregado do IPMA nem do arquivo nesta sessão. Só conta o "
                            "campo \"SIGMET APPLICABLE\" do próprio GAMET."))
@@ -8165,9 +8179,11 @@ def aviso_visivel(tipo, md):
     (7.4.2) Também a nota de um GAMET que entra em vigor dentro de 2 h.
     (7.6) E o "Valor só junto ao relevo" de uma linha com "MT ABV" logo a seguir
     à área: fora do relevo a linha não conta (aviso sempre visível, decisão do
-    Duarte a 21-dez-2026)."""
+    Duarte a 21-dez-2026).
+    (7.6.4) E o GAMET do arquivo sem se ter visto a página do IPMA."""
     return (tipo == "erro" or "FORA DO PERÍODO" in md or "GAMET DO ARQUIVO" in md
-            or "Ainda não está em vigor" in md or _FRASE_MT_76 in md)
+            or "Ainda não está em vigor" in md or _FRASE_MT_76 in md
+            or _FRASE_SIG_764 in md)
 
 # -------------------------------------------------
 # EXECUÇÃO
@@ -8188,8 +8204,8 @@ if st.session_state.pop("_tentar_recurso", False):
         # página do IPMA, se respondeu — a união é a leitura conservadora
         _pag = st.session_state.get("_pagina_sem_gamet") or []
         st.session_state["ipma_boletins"] = _bol_arq + [b for b in _pag if b not in _bol_arq]
-        st.session_state["ipma_boletins_at"] = (st.session_state.get("_pagina_sem_gamet_at")
-                                                or datetime.now(timezone.utc))
+        # Hora a que a página foi vista; None = não foi vista (7.6.4: "N/VERIF.")
+        st.session_state["ipma_boletins_at"] = st.session_state.get("_pagina_sem_gamet_at")
         st.session_state["ipma_boletins_fonte"] = (
             "página do IPMA + arquivo" if _pag else "arquivo (recolha de 15 em 15 min)")
         st.rerun()
