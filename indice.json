@@ -1945,6 +1945,13 @@
    "inicio": "2026-12-25T15:00Z",
    "fim": "2026-12-25T21:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/12/20261225T2054Z_252100-260300_cd5ea4ad85.txt",
+   "recolhido": "2026-12-25T20:54Z",
+   "inicio": "2026-12-25T21:00Z",
+   "fim": "2026-12-26T03:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
