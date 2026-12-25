@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.6.4"
+APP_VERSION = "7.6.5"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -272,6 +272,8 @@ _IPMA_LAST = {"raw": "", "at": None, "sem_gamet": ""}
 # Arquivo dos GAMETs/SIGMETs recolhidos de 15 em 15 min pelo GitHub Actions
 # (ramo "dados"). Lido por raw.githubusercontent.com — sem passar pela API
 # do GitHub, que tem limite de pedidos.
+# (7.6.5, provisório) Abrir com o arquivo em vez de esperar pelo IPMA
+_ARQUIVO_PRIMEIRO = True
 _ARQUIVO_BASE = "https://raw.githubusercontent.com/csuqn/gamet-vfr-app/dados/"
 
 
@@ -416,12 +418,15 @@ def extract_bulletins_from_html(raw: str) -> list:
     return out
 
 
-def fetch_gamet_ipma(custom_url: str = "") -> tuple:
+def fetch_gamet_ipma(custom_url: str = "", desistir_cedo: bool = False) -> tuple:
     """
     Carrega o GAMET do LPPC do Self-Briefing IPMA (endpoint público).
 
     Tenta vários endpoints conhecidos, porque o IPMA já alterou o caminho no
     passado. Se `custom_url` for indicado, é usado em exclusivo.
+    `desistir_cedo` (7.6.5, as duas interfaces): os endereços são todos do mesmo
+    servidor; se um não aceita a ligação a tempo, não se espera pelos outros (até
+    70 s). A recolha continua a tentar todos.
 
     Devolve (sucesso: bool, texto_ou_erro: str).
     """
@@ -455,6 +460,8 @@ def fetch_gamet_ipma(custom_url: str = "") -> tuple:
             )
         except requests.RequestException as e:
             attempts.append(f"{url} → erro de ligação ({type(e).__name__})")
+            if desistir_cedo and isinstance(e, requests.ConnectTimeout):
+                break
             continue
 
         if resp.status_code != 200:
@@ -496,7 +503,8 @@ def fetch_gamet_ipma(custom_url: str = "") -> tuple:
 
 def _carregar_do_ipma():
     """Fetch do IPMA e actualização da sessão. Devolve (ok, texto|erro)."""
-    ok, result = fetch_gamet_ipma(st.session_state.get("ipma_custom_url", ""))
+    ok, result = fetch_gamet_ipma(st.session_state.get("ipma_custom_url", ""), desistir_cedo=True)
+    st.session_state["_ipma_consultado"] = True
     agora_txt = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%MZ")
     if ok:
         st.session_state["gamet_loaded"]    = result
@@ -523,10 +531,17 @@ def _carregar_do_ipma():
     return ok, result
 
 
-# Auto-fetch ao arrancar se não há GAMET em sessão
+# Ao arrancar, se não há GAMET em sessão: primeiro o arquivo (7.6.5, pedido do
+# Duarte a 25-dez-2026 — com o IPMA sem responder a app demorava mais de 1 min a
+# abrir). O arquivo lê-se em # EXECUÇÃO; só se não tiver um GAMET em vigor é que
+# se vai ao IPMA. "Recarregar do IPMA" vai sempre ao IPMA. Provisório: para
+# voltar ao IPMA primeiro, _ARQUIVO_PRIMEIRO = False (na secção de rede).
 if "gamet_loaded" not in st.session_state and "gamet_fetch_error" not in st.session_state:
-    with st.spinner("A carregar GAMET do Self-Briefing IPMA..."):
-        _carregar_do_ipma()
+    if _ARQUIVO_PRIMEIRO and not st.session_state.get("_ipma_consultado"):
+        st.session_state["_tentar_recurso"] = True
+    else:
+        with st.spinner("A carregar GAMET do Self-Briefing IPMA..."):
+            _carregar_do_ipma()
 
 with _c_ctrl:
     st.subheader("GAMET e arquivo")
@@ -534,8 +549,8 @@ with _c_ctrl:
                      and st.session_state.get("gamet_fonte") != "arquivo_recurso"):
         col_btn, col_next = st.columns([1, 2])
         with col_btn:
-            if st.button("🔄 Recarregar GAMET"):
-                with st.spinner("A carregar..."):
+            if st.button("🔄 Recarregar do IPMA"):
+                with st.spinner("A ligar ao IPMA..."):
                     ok, result = _carregar_do_ipma()
                 if ok:
                     st.success("✅ GAMET actualizado!")
@@ -6404,13 +6419,11 @@ _ANTES_DO_INICIO = timedelta(hours=2)
 _RECURSO_PERTO_DO_FIM = timedelta(hours=2)
 
 
-# (7.6.4) Aviso sempre aberto (aviso_visivel) do recurso ao arquivo sem página.
-_FRASE_SIG_764 = "SIGMET/AIRMET não verificados no IPMA"
-
-
 def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                    boletins_fonte="", indice=None, entrada=None, agora=None,
-                   boletins_arquivo=None):
+                   boletins_arquivo=None, ipma_consultado=True):
+    """ipma_consultado=False (7.6.5): GAMET do arquivo aberto sem se ter tentado
+    o IPMA — sem o aviso de que o IPMA falhou."""
     agora = agora or datetime.now(timezone.utc)
     entrada = entrada or {}
     r = {"texto": texto, "avisos": [], "validity_label": "",
@@ -6499,7 +6512,9 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
         # antes). Fora disso a página não trouxe o GAMET por outra razão (site
         # em baixo, página mudada): às 17:25 com o 15–21Z dizia-se "ainda não
         # publicou o novo".
-        if fim and timedelta(0) <= fim - agora <= _RECURSO_PERTO_DO_FIM:
+        if not ipma_consultado:
+            pass   # (7.6.5) aberto pelo arquivo sem tentar o IPMA: sem alerta
+        elif fim and timedelta(0) <= fim - agora <= _RECURSO_PERTO_DO_FIM:
             av.append(("aviso", "🕓 **O IPMA ainda não publicou o novo GAMET** (o anterior é retirado "
                                 "cerca de 45 min antes da emissão). A mostrar o **último GAMET "
                                 "arquivado, ainda em vigor**. Recarrega dentro de alguns "
@@ -6603,12 +6618,7 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                                 f"aplicado a **toda a FIR** ({la['area']}). Confirma no texto do "
                                 "AIRMET onde se aplica."))
     if not verificado and fonte == "arquivo_recurso" and boletins is not None:
-        if not sig:
-            av.append(("aviso", f"⚠️ **{_FRASE_SIG_764}** — a app não conseguiu ver os "
-                                "boletins na página do IPMA e só consultou o arquivo da "
-                                "recolha, que pode estar atrasado. Um SIGMET ou AIRMET "
-                                "emitido depois do GAMET pode faltar aqui. Confirma na "
-                                "página do IPMA antes de voar."))
+        pass   # (7.6.5, pedido do Duarte) sem alerta: a faixa diz "N/VERIF."
     elif not verificado:
         av.append(("info", "ℹ️ SIGMETs do IPMA **não verificados**: o GAMET em análise não "
                            "foi carregado do IPMA nem do arquivo nesta sessão. Só conta o "
@@ -8179,11 +8189,9 @@ def aviso_visivel(tipo, md):
     (7.4.2) Também a nota de um GAMET que entra em vigor dentro de 2 h.
     (7.6) E o "Valor só junto ao relevo" de uma linha com "MT ABV" logo a seguir
     à área: fora do relevo a linha não conta (aviso sempre visível, decisão do
-    Duarte a 21-dez-2026).
-    (7.6.4) E o GAMET do arquivo sem se ter visto a página do IPMA."""
+    Duarte a 21-dez-2026)."""
     return (tipo == "erro" or "FORA DO PERÍODO" in md or "GAMET DO ARQUIVO" in md
-            or "Ainda não está em vigor" in md or _FRASE_MT_76 in md
-            or _FRASE_SIG_764 in md)
+            or "Ainda não está em vigor" in md or _FRASE_MT_76 in md)
 
 # -------------------------------------------------
 # EXECUÇÃO
@@ -8208,6 +8216,11 @@ if st.session_state.pop("_tentar_recurso", False):
         st.session_state["ipma_boletins_at"] = st.session_state.get("_pagina_sem_gamet_at")
         st.session_state["ipma_boletins_fonte"] = (
             "página do IPMA + arquivo" if _pag else "arquivo (recolha de 15 em 15 min)")
+        st.rerun()
+    elif not st.session_state.get("_ipma_consultado"):
+        # (7.6.5) O arquivo não serve: agora sim, o IPMA
+        with st.spinner("A carregar GAMET do Self-Briefing IPMA..."):
+            _carregar_do_ipma()
         st.rerun()
     else:
         st.session_state["gamet_fetch_error"] = (
@@ -8239,6 +8252,7 @@ if st.session_state.get("_active_gamet_text"):
         entrada=st.session_state.get("arquivo_entrada"),
         agora=_agora,
         boletins_arquivo=_boletins_arquivo_recentes(_agora) if _carregado else None,
+        ipma_consultado=st.session_state.get("_ipma_consultado", False),
     )
     validity_label, start_dt = _r["validity_label"], _r["ini"]
     dynamic_regions = _r["regioes"]

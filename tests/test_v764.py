@@ -1,7 +1,7 @@
 """7.6.4 — GAMET do arquivo sem se ter visto a página do IPMA (decisão do Duarte
 a 25-dez-2026). Com o IPMA inacessível a app dizia "SIGMET NIL" e "Sem SIGMET/
 AIRMET … verificado às …", só com o arquivo, que pode estar parado. Agora diz
-"N/VERIF." com um aviso sempre aberto. Decisões iguais."""
+"N/VERIF." (o alerta da 7.6.4 saiu na 7.6.5, pedido do Duarte). Decisões iguais."""
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -42,9 +42,7 @@ def test_sem_pagina_nunca_nil(eng, bol):
     r = _r(eng, bol)
     assert r["faixa_sig"] == ("N/VERIF.", None)
     assert "Sem SIGMET/AIRMET" not in _txt(r) and "verificado às" not in _txt(r)
-    (av,) = [a for a in r["avisos"] if FRASE in a[1]]
-    assert av[0] == "aviso" and eng.aviso_visivel(*av)
-    assert eng.titulo_aviso(av[1]) == FRASE and eng.etiqueta_aviso(*av) == "verificar"
+    assert FRASE not in _txt(r)      # 7.6.5: sem alerta, só a faixa
     assert not any(t == "ok" for t, _ in r["avisos"])
     assert _dec(r) == _dec(_r(eng, bol, AGORA))
 
@@ -59,13 +57,14 @@ def test_com_pagina_igual(eng, fonte):
 def test_sigmet_do_arquivo_conta_na_mesma(eng):
     a, b = _r(eng, [SIGMET]), _r(eng, [SIGMET], AGORA)
     assert a["faixa_sig"] == b["faixa_sig"] == ("ACTIVO", "NO-GO")
-    assert _dec(a) == _dec(b) and a["avisos"] == b["avisos"]
+    assert _dec(a) == _dec(b)
+    assert a["avisos"] == b["avisos"]
 
 
 def test_so_airmet_no_arquivo(eng):
     a, b = _r(eng, [AIRMET]), _r(eng, [AIRMET], AGORA)
     assert a["airmets"] and _dec(a) == _dec(b)
-    assert a["faixa_sig"] == ("N/VERIF.", None) and FRASE in _txt(a)
+    assert a["faixa_sig"] == ("N/VERIF.", None) and FRASE not in _txt(a)
     assert "1 AIRMET em vigor" in _txt(a)
 
 
@@ -98,8 +97,6 @@ def test_app_sem_pagina(app_path, monkeypatch, pagina):
     assert at.session_state["gamet_fonte"] == "arquivo_recurso"
     assert any("N/VERIF." in m.value for m in at.markdown)
     assert not any("Sem SIGMET/AIRMET" in c.value for c in at.caption)
-    assert any(FRASE in w.value for w in at.warning)
-    assert not any(FRASE in e.label for e in at.expander)      # sempre aberto
 
 
 def test_app_pagina_com_boletim_expirado_e_vista(app_path, monkeypatch):
@@ -108,6 +105,7 @@ def test_app_pagina_com_boletim_expirado_e_vista(app_path, monkeypatch):
                                       agora - timedelta(hours=2)) + "</pre>")
     at = _app(app_path)
     at.run()
+    [b for b in at.button if "Recarregar do IPMA" in b.label][0].click().run()   # 7.6.5
     assert not at.exception, [e.value for e in at.exception]
     assert any("Sem SIGMET/AIRMET" in c.value for c in at.caption)
     assert not any(FRASE in w.value for w in at.warning)
@@ -123,6 +121,6 @@ def test_nicegui_diz_se_viu_a_pagina(monkeypatch, com_pagina):
     agora = datetime.now(timezone.utc)
     _rede(monkeypatch, "<pre>" + _sig(5, agora - timedelta(hours=5), agora - timedelta(hours=2))
           + "</pre>" if com_pagina else None)
-    d = main.obter_gamet_actual()
+    d = main.obter_gamet_actual(ir_ao_ipma=True)
     assert d["fonte"] == "arquivo_recurso"
     assert (d["boletins_at"] is not None) == com_pagina

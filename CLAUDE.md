@@ -1166,12 +1166,26 @@ ligação de 22 a 25-dez), a app usava o GAMET do arquivo e dizia "SIGMET NIL" e
 Sem SIGMET/AIRMET … verificado às HH:MMZ" sem ter visto a página; se a recolha
 estivesse parada, um SIGMET novo faltava em silêncio. Agora, em
 `arquivo_recurso`, `verificado` exige `boletins_at` (hora a que a página trouxe
-boletins; None = não vista, nas duas interfaces). Sem ela: faixa "N/VERIF." e,
-sem SIGMET em vigor no arquivo, o aviso "SIGMET/AIRMET não verificados no IPMA"
-(`_FRASE_SIG_764`, sempre aberto). Os boletins do arquivo contam na decisão como
-antes, e com SIGMET em vigor a faixa e os avisos ficam iguais. Uma página que
+boletins; None = não vista, nas duas interfaces). Sem ela: faixa "N/VERIF."
+(e, só na 7.6.4, um aviso sempre aberto; retirado na 7.6.5). Os boletins do arquivo contam na decisão como
+antes, e com SIGMET em vigor a faixa fica igual. Uma página que
 responda sem GAMET nem boletins não se distingue de uma página errada: conta como
 não vista. Testes em `test_v764.py`.
+
+**Abrir com o arquivo (7.6.5, pedido do Duarte a 25-dez-2026; provisório).** Com
+o IPMA sem responder, a app esperava 10 s por cada um dos 7 endereços antes de
+usar o arquivo. Agora, ao abrir, as duas interfaces carregam logo o último GAMET
+em vigor do arquivo (`_ARQUIVO_PRIMEIRO`; False volta ao IPMA primeiro); só vão ao
+IPMA se o arquivo não tiver nenhum, ou com o botão "Recarregar do IPMA".
+**Sem alertas** (pedido do Duarte no mesmo dia): com `ipma_consultado=False` não há
+o aviso do GAMET de recurso, e o aviso "SIGMET/AIRMET não verificados no IPMA" da
+7.6.4 saiu de vez — os SIGMET/AIRMET recolhidos aparecem e contam na decisão; um
+emitido depois da última recolha só aparece na recolha seguinte. A faixa continua a
+dizer "N/VERIF.", nunca "NIL", sem a página vista. O aviso do GAMET de recurso só
+aparece se se carregou em "Recarregar do IPMA" (ou o arquivo não servia) e o IPMA
+falhou. O GAMET seguinte só aparece quando entra em vigor. `fetch_gamet_ipma(desistir_cedo=True)`: um
+`ConnectTimeout` acaba a tentativa (10 s em vez de 70); a recolha continua a tentar
+todos. Decisões iguais. Testes em `test_v765.py`.
 
 **Painel da zona (7.4, pedido do Duarte a 3/5-dez-2026; só apresentação).**
 Captura da Zona 3 às 12:37 (GAMET real 020900/021500): um NO-GO grande de uma
@@ -1348,7 +1362,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3451 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3387 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3463 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3387 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1802,9 +1816,12 @@ python3 -m pytest
   do `MT ABV`; arquivo congelado idêntico. Outras sementes: `GAMET_SEMENTE=n
   GAMET_CASOS=300`
 - `tests/test_v764.py` — GAMET do arquivo sem se ter visto a página do IPMA
-  (7.6.4): "N/VERIF." e aviso sempre aberto, decisões iguais; SIGMET/AIRMET do
+  (7.6.4): "N/VERIF.", nunca "NIL"; decisões iguais; SIGMET/AIRMET do
   arquivo contam na mesma; com a página vista igual à 7.6.3; app completa e
   NiceGUI
+- `tests/test_v765.py` — abrir com o arquivo sem ir ao IPMA (Streamlit e
+  NiceGUI), botão "Recarregar do IPMA", IPMA quando o arquivo não serve,
+  desistir ao 1.º ConnectTimeout (a recolha não), sem alertas ao abrir
 - `tests/test_regras_piloto.py` — `docs/regras-piloto.md` igual à app: cada linha
   da tabela de regras contra `decision()` (dos dois lados do limiar e em pares),
   fenómenos de `decision()`, constantes, 52 pontos, superfície, MEF; e o ficheiro
@@ -1937,7 +1954,8 @@ está em `_CSS` (início da app). Pensada primeiro para o telemóvel.
 - Ordem no ecrã: briefing (`_c_brief`) no topo, controlos (`_c_ctrl`: texto,
   arquivo, ligação ao IPMA) no fim. Os contentores são criados no início e
   preenchidos depois — o Streamlit mostra-os pela ordem de criação.
-- O GAMET do IPMA (ou do recurso ao arquivo) é analisado logo ao abrir.
+- O GAMET do arquivo (ou do IPMA, se o arquivo não tiver um em vigor; 7.6.5) é
+  analisado logo ao abrir.
 - Faixa, veredicto, cartões e aeródromo são HTML gerado por funções puras
   (`html_faixa`, `html_veredicto`, `html_regiao`, `html_aerodromo`, secção
   `# UI — COMPONENTES HTML`), com `html.escape` em todo o texto. Os testes da
