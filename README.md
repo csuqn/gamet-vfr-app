@@ -85,7 +85,7 @@ tempo (`11/15` = só das 11 às 15 UTC) e na extensão (`ISOL`, `OCNL`, `FRQ`,
    - Se o IPMA não responder, a app explica o que falhou. Podes colar o GAMET
      à mão na caixa de texto (no fundo da página), ou indicar um endereço
      alternativo no painel "📡 Ligação ao IPMA".
-   - O botão **🔄 Recarregar GAMET** vai buscar a versão mais recente.
+   - O botão **🔄 Recarregar do IPMA** vai ao site do IPMA buscar a versão mais recente (ao abrir, a app usa o último GAMET recolhido).
    - **Entre GAMETs:** o IPMA retira o GAMET anterior cerca de 45 minutos
      antes de publicar o novo. Nesse intervalo a app carrega o último GAMET
      do arquivo que ainda está em vigor, com um aviso bem visível, e os

@@ -363,7 +363,7 @@ def ng_sim(monkeypatch):
 async def _abrir_ng(user):
     from nicegui import ui
     await user.open("/")
-    await user.should_see("Recarregar GAMET")
+    await user.should_see("Recarregar do IPMA")
     user.find("Abrir arquivo").click()
     await user.should_see("Dias UTC")
     return user.find(ui.date).elements.pop()

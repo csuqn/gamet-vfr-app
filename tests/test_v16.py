@@ -328,6 +328,9 @@ def test_app_recurso_ponta_a_ponta(app_path, monkeypatch):
     at = _app(app_path)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
+    # 7.6.5: ao abrir, o arquivo sem ir ao IPMA; o botão vai à página do IPMA
+    [b for b in at.button if "Recarregar do IPMA" in b.label][0].click().run()
+    assert not at.exception, [e.value for e in at.exception]
     assert at.session_state["gamet_fonte"] == "arquivo_recurso"
     assert at.text_area[0].value.strip() == gamet
     [b for b in at.button if "Analisar" in b.label][0].click()

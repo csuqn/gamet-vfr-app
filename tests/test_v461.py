@@ -175,7 +175,7 @@ def ng_sim(monkeypatch):
     monkeypatch.setattr(run, "cpu_bound", _inline)
     monkeypatch.setattr(run, "io_bound", _inline)
     M = ng.M
-    monkeypatch.setattr(M, "fetch_gamet_ipma", lambda url="": (True, G_A))
+    monkeypatch.setattr(M, "fetch_gamet_ipma", lambda url="", **kw: (True, G_A))
     monkeypatch.setitem(M._IPMA_LAST, "raw", "")
     monkeypatch.setitem(M._IPMA_LAST, "at", None)
     idx = {"gamets": [dict(ENTRADA, ficheiro="gamets/b.txt")], "sigmets": []}
@@ -213,7 +213,7 @@ def test_nicegui_erro_no_gamet_actual(ng_sim, monkeypatch):
 
 
 def test_nicegui_erro_ao_obter_o_gamet_actual(ng_sim, monkeypatch):
-    def rebenta(url=""):
+    def rebenta(url="", **kw):
         raise ConnectionError("rede em baixo")
     monkeypatch.setattr(ng.M, "fetch_gamet_ipma", rebenta)
 

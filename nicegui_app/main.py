@@ -68,9 +68,10 @@ def _md(txt):
 # (analisar_gamet, em app.py). Aqui só se desenha o resultado.
 # ---------------------------------------------------------------------
 def analisar(texto, fonte, boletins=None, boletins_at=None, boletins_fonte="",
-             indice=None, entrada=None, boletins_arquivo=None):
+             indice=None, entrada=None, boletins_arquivo=None, ipma_consultado=True):
     return M.analisar_gamet(texto, fonte, boletins, boletins_at, boletins_fonte,
-                            indice, entrada, boletins_arquivo=boletins_arquivo)
+                            indice, entrada, boletins_arquivo=boletins_arquivo,
+                            ipma_consultado=ipma_consultado)
 
 
 def _boletins_arquivo_recentes():
@@ -83,9 +84,16 @@ def _boletins_arquivo_recentes():
         return None
 
 
-def obter_gamet_actual():
-    """IPMA; se não houver GAMET publicado, o último em vigor do arquivo."""
-    ok, res = M.fetch_gamet_ipma("")
+def obter_gamet_actual(ir_ao_ipma=False):
+    """O último GAMET em vigor do arquivo, sem esperar pelo IPMA (7.6.5); se não
+    houver, ou com ir_ao_ipma ("Recarregar do IPMA"), o IPMA e depois o arquivo."""
+    if M._ARQUIVO_PRIMEIRO and not ir_ao_ipma:
+        txt, _, arq = M.gamet_de_recurso(M.fetch_arquivo_indice, M.fetch_arquivo)
+        if txt:
+            return dict(texto=txt, fonte="arquivo_recurso", boletins=arq, boletins_at=None,
+                        boletins_fonte="arquivo", erro=None, arquivo=arq,
+                        ipma_consultado=False)
+    ok, res = M.fetch_gamet_ipma("", desistir_cedo=True)
     if ok:
         return dict(texto=res, fonte="ipma",
                     boletins=M.extract_bulletins_from_html(M._IPMA_LAST["raw"]),
@@ -369,9 +377,9 @@ async def pagina():
                 mostrar_dia()
         ui.button("Abrir arquivo", icon="folder_open", on_click=abrir_arquivo).props("flat no-caps")
 
-    async def carregar_actual():
+    async def carregar_actual(ir_ao_ipma=False):
         try:
-            g = await run.io_bound(obter_gamet_actual)
+            g = await run.io_bound(obter_gamet_actual, ir_ao_ipma)
         except Exception as x:  # noqa: BLE001
             erro("**Não foi possível obter o GAMET.** Cola o texto em baixo.\n\n"
                  f"{_descr_excepcao(x)}")
@@ -382,9 +390,10 @@ async def pagina():
         caixa.value = g["texto"]
         await analisar_e_desenhar(g["texto"], g["fonte"], g["boletins"],
                                   g["boletins_at"], g["boletins_fonte"], None, None,
-                                  g.get("arquivo"))
+                                  g.get("arquivo"), g.get("ipma_consultado", True))
 
-    ui.button("Recarregar GAMET", icon="refresh", on_click=carregar_actual).classes("w-full").props("flat no-caps")
+    ui.button("Recarregar do IPMA", icon="refresh",
+              on_click=lambda: carregar_actual(True)).classes("w-full").props("flat no-caps")
     await ui.context.client.connected()
     await carregar_actual()
 
