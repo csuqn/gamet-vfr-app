@@ -95,7 +95,8 @@ def obter_gamet_actual():
     txt, info, arq = M.gamet_de_recurso(M.fetch_arquivo_indice, M.fetch_arquivo)
     if txt:
         return dict(texto=txt, fonte="arquivo_recurso", boletins=arq + [b for b in pagina if b not in arq],
-                    boletins_at=datetime.now(timezone.utc),
+                    # None = página do IPMA não vista (7.6.4: "N/VERIF.")
+                    boletins_at=datetime.now(timezone.utc) if pagina else None,
                     boletins_fonte="página do IPMA + arquivo" if pagina else "arquivo", erro=res,
                     arquivo=arq)
     return dict(texto="", fonte=None, boletins=None, boletins_at=None, boletins_fonte="",
