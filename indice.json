@@ -1973,6 +1973,13 @@
    "inicio": "2026-12-26T15:00Z",
    "fim": "2026-12-26T21:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/12/20261226T2054Z_262100-270300_ac2de8f934.txt",
+   "recolhido": "2026-12-26T20:54Z",
+   "inicio": "2026-12-26T21:00Z",
+   "fim": "2026-12-27T03:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
