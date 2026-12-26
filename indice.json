@@ -1952,6 +1952,13 @@
    "inicio": "2026-12-25T21:00Z",
    "fim": "2026-12-26T03:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/12/20261226T0254Z_260300-260900_ed3cfea630.txt",
+   "recolhido": "2026-12-26T02:54Z",
+   "inicio": "2026-12-26T03:00Z",
+   "fim": "2026-12-26T09:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
