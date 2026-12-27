@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.6.5"
+APP_VERSION = "7.7"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -2139,6 +2139,94 @@ def campos_desconhecidos(text):
             conteudo = conteudo[:117].rstrip() + "…"
         out.append(f"{nome}: {conteudo}".strip())
     return out
+
+
+# (7.7, pedido do Duarte a 27-dez-2026) Vocabulário da Secção I, para o aviso
+# "Possível gralha no boletim do IPMA": tudo o que a app lê ou o que o Anexo 3
+# prevê. Uma palavra que a app passe a ler tem de entrar aqui.
+_VOCAB_SECN1 = frozenset("""
+SECN I SFC VIS SIG CLD SIGWX TURB ICE MT OBSC VA NIL AND OR EXC OF N S E W
+NE NW SE SW BTN WI LINE ENTIRE FIR PART ALONG TS TSGS
+LCA ISOL OCNL FRQ EMBD GEN MOD SEV HVY ABV BLW TOP TOPS MAR LAN COT
+FEW SCT BKN OVC CB TCU AS AC NS ST SC CU CI CC CS FG BR RA DZ SN SG PL HZ FU DU SA
+SHRA SHSN SHGS SHGR TSRA TSSN TSGR GR GS FZRA FZDZ FZFG BCFG MIFG PRFG VCFG
+BLSN DRSN BLDU BLSA DS SS
+INTSF WKN NC STNR MOV KT MPS KMH AGL AMSL HFT FT M KM NM FL IN INC OBS FCST
+WSPD WIND MTW SQL FC TC HAZARDOUS WX SIGMET APPLICABLE AT TIME ISSUE
+""".split())
+_PADROES_SECN1_RE = re.compile("|".join(f"(?:{p})" for p in (
+    r"FL\d{3}(?:/(?:FL)?\d{3})?", r"\d{3}/\d{3}",
+    r"SFC/(?:XXX|(?:FL)?\d{3}(?:HFT|HTF)?|\d{3,5}(?:HFT|HTF|FT))",
+    r"\d{3,4}(?:-\d{3,4})?M", r"\d{1,2}(?:[.,]\d+)?KM", r"\d{4},\d{1,2}KM", r"\d{1,3}NM",
+    # Bases, também com a quantidade colada ou repetida (7.4.3)
+    r"(?:FEW|SCT|BKN|OVC)?\d{3,5}(?:-(?:FEW|SCT|BKN|OVC)?\d{3,5})?"
+    r"(?:/(?:\d{3,5}(?:-\d{3,5})?|XXX))?(?:HFT|HTF|FT)",
+    r"-?(?:FEW|SCT|BKN|OVC)\d{3,5}(?:/(?:\d{3,5}|XXX))?(?:HFT|HTF|FT)?",
+    r"(?:\d{3}/)?\d{2,3}(?:-\d{2,3})?(?:G\d{2,3})?(?:KT|MPS|KMH)")))
+_UNIDADES_SECN1 = frozenset("M KM NM KT MPS KMH FT HFT".split())
+_MAX_GRALHAS = 5    # palavras mostradas no aviso
+
+
+def _palavra_conhecida(tok):
+    """True se a palavra da Secção I tem uma forma prevista."""
+    if tok in _VOCAB_SECN1 or _PADROES_SECN1_RE.fullmatch(tok):
+        return True
+    m = re.fullmatch(r"(\d{2})/(\d{2})", tok)                 # janela HH/HH
+    if m:
+        return int(m[1]) <= 24 and int(m[2]) <= 24
+    # Coordenadas: minutos possíveis e à volta da FIR ("N2300", "N8300" não são)
+    m = re.fullmatch(r"N(\d{2})(\d{2})", tok)
+    if m:
+        return 35 <= int(m[1]) <= 43 and int(m[2]) < 60
+    m = re.fullmatch(r"W0?(\d{2})(\d{2})", tok)
+    if m:
+        return 5 <= int(m[1]) <= 17 and int(m[2]) < 60
+    # Combinações: cada parte tem de ser conhecida (FG/BR, MOD/SEV, +RA/DZ)
+    partes = tok.split("/")
+    return all(p.lstrip("+") in _VOCAB_SECN1 for p in partes)
+
+
+def palavras_desconhecidas(text):
+    """
+    (7.7, pedido do Duarte a 27-dez-2026) Palavras da Secção I que a app não
+    conhece ("SCF/FL060", "N4100T", "AGLL"), pela ordem do texto e sem
+    repetições, para o aviso "Possível gralha no boletim do IPMA" e para o
+    scripts/analisar.py. Um número sem unidade ("0800-5000", "5000") também
+    conta. Ficam de fora as que já têm aviso próprio (coordenadas com algarismos
+    a mais ou minutos impossíveis, nome de um "Campo desconhecido"). Só avisa: a
+    leitura e a decisão não mudam. Não apanha uma gralha com ar de texto certo
+    (N3805 por N3800).
+    """
+    norm = re.sub(r"\s+", " ", normalize(text))
+    m = re.search(r"\bSECN\s+I\b", norm)
+    if not m:
+        return []
+    secn1 = re.split(r"\bSIGMET\s+APPLICABLE\b|\bSECN\s+II\b", norm[m.end():])[0]
+    com_aviso = {e for c in coordenadas_a_mais(text) for e, _, _ in c["coords"]}
+    for c in campos_desconhecidos(text):
+        com_aviso.update(c.split(":", 1)[0].split())
+    # A vírgula entre algarismos é decimal ("1,5KM"); as outras separam
+    toks = [t.strip("=.;()") for t in re.split(r"[\s:]+|,(?!\d)|(?<!\d),", secn1)]
+    toks = [t for t in toks if re.search(r"[^\W_]", t)]       # só pontuação não conta
+    out = []
+    for i, t in enumerate(toks):
+        com_unidade = (re.fullmatch(r"\d+(?:-\d+)?", t) and i + 1 < len(toks)
+                       and toks[i + 1] in _UNIDADES_SECN1)
+        if not (com_unidade or t in com_aviso or t in out or _palavra_conhecida(t)):
+            out.append(t)
+    return out
+
+
+def avisos_gralhas(text):
+    """(7.7) Um só aviso com as palavras que a app não conhece na Secção I."""
+    ps = palavras_desconhecidas(text)
+    if not ps:
+        return []
+    lista = ", ".join(f"`{p.replace('`', '')[:40]}`" for p in ps[:_MAX_GRALHAS])
+    if len(ps) > _MAX_GRALHAS:
+        lista += f" e mais {len(ps) - _MAX_GRALHAS}"
+    return [("aviso", f"⚠️ **Possível gralha no boletim do IPMA** — {lista}. A app pode não "
+                      "ter lido bem esta parte. Confirma no texto original.")]
 
 
 # Conteúdo que não pede fenómeno: vazio, só pontuação, só a janela ou NIL.
@@ -6501,6 +6589,7 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                             "BTN). Confirma no texto do GAMET onde se aplica."))
     av.extend(avisos_relevo(relevo, blocks))
     av.extend(avisos_coordenadas(coords_mais))
+    av.extend(avisos_gralhas(texto))
 
     if fonte == "arquivo_hist":
         av.append(("aviso", "📚 **GAMET DO ARQUIVO — não é o GAMET actual.** Serve para rever "
@@ -8189,9 +8278,11 @@ def aviso_visivel(tipo, md):
     (7.4.2) Também a nota de um GAMET que entra em vigor dentro de 2 h.
     (7.6) E o "Valor só junto ao relevo" de uma linha com "MT ABV" logo a seguir
     à área: fora do relevo a linha não conta (aviso sempre visível, decisão do
-    Duarte a 21-dez-2026)."""
+    Duarte a 21-dez-2026).
+    (7.7) E a "Possível gralha no boletim do IPMA": a app pode ter lido mal."""
     return (tipo == "erro" or "FORA DO PERÍODO" in md or "GAMET DO ARQUIVO" in md
-            or "Ainda não está em vigor" in md or _FRASE_MT_76 in md)
+            or "Ainda não está em vigor" in md or _FRASE_MT_76 in md
+            or "**Possível gralha no boletim do IPMA**" in md)
 
 # -------------------------------------------------
 # EXECUÇÃO
@@ -8537,6 +8628,7 @@ A decisão é o **pior caso de todo o período** do GAMET. As janelas horárias 
 - verificar – A app não leu tudo (campo não interpretado, campo desconhecido, área não reconhecida…). Lê o texto do GAMET nesse ponto.
 - conta para a decisão – O aviso explica algo que muda onde ou como um valor conta (ex.: valor só junto ao relevo).
 - informativo – Só para saberes; não muda a decisão.
+- Possível gralha no boletim do IPMA – A Secção I tem uma palavra que a app não conhece (ex.: SCF/FL060 em vez de SFC/FL060). A decisão não muda, mas a app pode não ter lido bem essa parte: confirma no texto do GAMET. Uma gralha com ar de texto certo (N3805 por N3800) não é apanhada.
 - Área não reconhecida – A app não conseguiu ler a área de uma linha e aplicou o fenómeno a toda a FIR (leitura conservadora).
 - Área alargada – Uma área como "S BTN N3720 - N3800" foi lida para o lado maior (S OF N3800).
 

@@ -359,9 +359,17 @@ _MT_ABV_761 = ("não lê o `MT ABV` escrito desta forma (só o lê na SFC VIS e,
 _MT_ABV_ANTES_761 = "não lê o `MT ABV` (só na SFC VIS): "
 
 
+# 7.7 (pedido do Duarte a 27-dez-2026): aviso novo "Possível gralha no boletim do
+# IPMA". Só aviso; para comparar com motores anteriores tira-se.
+def avisos_sem_gralha_77(avisos):
+    return [(t, md) for t, md in avisos if "Possível gralha no boletim do IPMA" not in md]
+
+
 def avisos_redaccao_761(avisos):
-    """Avisos da 7.6.1 com a frase antiga do aviso "MT ABV não interpretado"."""
-    return [(t, md.replace(_MT_ABV_761, _MT_ABV_ANTES_761)) for t, md in avisos]
+    """Avisos da 7.6.1 com a frase antiga do aviso "MT ABV não interpretado" (e,
+    desde a 7.7, sem o aviso novo — `avisos_sem_gralha_77`)."""
+    return [(t, md.replace(_MT_ABV_761, _MT_ABV_ANTES_761))
+            for t, md in avisos_sem_gralha_77(avisos)]
 
 
 def avisos_redaccao_75(avisos):
