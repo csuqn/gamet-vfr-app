@@ -310,7 +310,9 @@ def test_gamet_inalterado(eng, eng452, corpo):
     g = build_gamet("SECN I " + corpo, validity="171500/172100")
     r6 = eng.analisar_gamet(g, "manual", agora=AGORA)
     r5 = eng452.analisar_gamet(g, "manual", agora=AGORA)
-    assert r6["avisos"] == r5["avisos"]
+    # 7.7: mais o aviso "Possível gralha" (a app não lê N38 no GAMET), e só ele
+    assert conftest.avisos_sem_gralha_77(r6["avisos"]) == r5["avisos"]
+    assert (len(r6["avisos"]) > len(r5["avisos"])) == ("N4000" not in corpo)
     assert r6["por_dec"] == r5["por_dec"]
     assert _decisoes(eng, r6) == _decisoes(eng452, r5)
     if "N4000" not in corpo:
