@@ -48,47 +48,17 @@ def carregar_motor():
 # Vocabulário da Secção I. Os campos com conteúdo que não geraram fenómeno
 # são do motor (campos_nao_interpretados, 3.9) — o mesmo aviso do briefing.
 # ---------------------------------------------------------------------
-# Vocabulário conhecido da Secção I (palavras isoladas ou padrões)
-_VOCAB = set("""
-SECN I SFC VIS SIG CLD SIGWX TURB ICE MT OBSC VA NIL AND OF N S E W BTN TS
-LCA ISOL OCNL FRQ EMBD GEN MOD SEV HVY ABV BLW TOP TOPS MAR LAN COT
-FEW SCT BKN OVC CB TCU AS AC NS ST SC CU CI FG BR RA DZ SN HZ FU DU SA
-SHRA SHSN TSRA TSGR GR GS FZRA FZDZ FZFG BCFG MIFG PRFG VCFG BLSN DS SS
-INTSF WKN NC STNR MOV KT AGL AMSL HFT FT M KM FL INC IN CLD OBS FCST
-WSPD WIND MTW SQL FC TC MPS HAZARDOUS WX -
-LINE
-""".split())
-_PADROES = [
-    r"N\d{4}", r"W\d{5}", r"FL\d{3}", r"\d{2}/\d{2}", r"\d{3,4}M",
-    r"\d{3,4}-\d{3,4}M", r"\d{3,5}(?:-\d{3,5})?(?:/(?:\d{3,5}|XXX))?(?:HFT|HTF|FT)",
-    r"SFC/(?:FL\d{3}|\d{3,5}(?:HFT|HTF|FT))", r"FL\d{3}/FL\d{3}", r"FL\d{3}/\d{3}", r"\d{3}/\d{3}",
-    r"[A-Z]{2,4}/[A-Z]{2,4}", r"SFC/\d{3}(?:HFT)?", r"\d+", r"MOD/SEV", r"MOD/HVY",
-    r"\d{2,3}(?:-\d{2,3})?(?:KT|MPS)",
-    # Quantidade colada à base ou repetida no intervalo (7.4.3; GAMET real
-    # 120900/121500: "BKN001-BKN003/008HFT")
-    r"(?:FEW|SCT|BKN|OVC)?\d{3,5}(?:-(?:FEW|SCT|BKN|OVC)?\d{3,5})?(?:/(?:\d{3,5}|XXX))?"
-    r"(?:HFT|HTF|FT)",
-    r"(?:FEW|SCT|BKN|OVC)\d{3,5}", r"-(?:FEW|SCT|BKN|OVC)\d{3,5}(?:/(?:\d{3,5}|XXX))?(?:HFT|HTF|FT)",
-    # SFC WIND (Anexo 3; 4.7.5): direcção/velocidade, com rajada opcional
-    r"\d{3}/\d{2,3}(?:G\d{2,3})?(?:KT|MPS)",
-]
-_PADROES_RE = [re.compile(p + r"$") for p in _PADROES]
+# O vocabulário também é do motor (palavras_desconhecidas, 7.7) — o mesmo do
+# aviso "Possível gralha no boletim do IPMA".
+_MOTOR = []
 
 
 def palavras_desconhecidas(secn1):
-    desconhecidas = set()
-    for tok in re.split(r"[\s,:]+", secn1):
-        tok = tok.strip(":=.")
-        if not tok or tok in _VOCAB:
-            continue
-        if any(p.match(tok) for p in _PADROES_RE):
-            continue
-        # Tempo presente combinado com várias barras (RA/DZ/BR): conhecido se
-        # cada parte for conhecida — "RA/HTX" continua a ser assinalado.
-        if "/" in tok and all(p in _VOCAB for p in tok.split("/")):
-            continue
-        desconhecidas.add(tok)
-    return sorted(desconhecidas)
+    """As palavras que o motor não conhece num texto da Secção I, por ordem
+    alfabética (sem o "SECN I" no início)."""
+    if not _MOTOR:
+        _MOTOR.append(carregar_motor())
+    return sorted(_MOTOR[0].palavras_desconhecidas("SECN I " + secn1))
 
 
 def oraculo(eng, blocos, tem_sigmet, lon, lat):
@@ -149,9 +119,7 @@ def analisar(eng, texto):
         r["alertas"].append(f"Campo desconhecido → {p}")
     # (7.5.1) Coordenada com algarismos a mais — o mesmo aviso do briefing, em
     # vez de "Palavras desconhecidas: N39300".
-    escritas = set()
     for c in eng.coordenadas_a_mais(texto):
-        escritas |= {e for e, _, _ in c["coords"]}
         leitura = ", ".join(f"{e} lida como {lida}" if ok else f"{e} sem leitura possível"
                             for e, lida, ok in c["coords"])
         toda = "; conta em toda a FIR" if c["toda"] else ""
@@ -159,7 +127,8 @@ def analisar(eng, texto):
                   if all(e == lida for e, lida, _ in c["coords"])
                   else "Coordenada com algarismos a mais")
         r["alertas"].append(f"{titulo} ({leitura}{toda}) → {c['texto']}")
-    desc = [p for p in palavras_desconhecidas(secn1) if p not in escritas]
+    # (7.7) As mesmas palavras do aviso "Possível gralha" do briefing
+    desc = eng.palavras_desconhecidas(texto)
     if desc:
         r["alertas"].append("Palavras desconhecidas: " + " ".join(desc))
     for nome, (la, lo) in eng.AERODROMES.items():
