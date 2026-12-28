@@ -2029,6 +2029,13 @@
    "inicio": "2026-12-28T15:00Z",
    "fim": "2026-12-28T21:00Z",
    "tipo": "GAMET"
+  },
+  {
+   "ficheiro": "gamets/2026/12/20261228T2054Z_282100-290300_bc7eb282f0.txt",
+   "recolhido": "2026-12-28T20:54Z",
+   "inicio": "2026-12-28T21:00Z",
+   "fim": "2026-12-29T03:00Z",
+   "tipo": "GAMET"
   }
  ],
  "sigmets": [
