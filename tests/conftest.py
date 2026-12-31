@@ -789,6 +789,33 @@ def _regra_75_desligada(request, monkeypatch):
     yield
 
 
+# 7.7.1: num boletim "WI …" com MOV a deslocação usa os cossenos dos dois
+# extremos de latitude (`_cos_deslocacao_wi`); até à 7.7 usava só o da latitude
+# mais a norte da área antes de se mover. Os módulos que comparam por igualdade
+# com motores fixos anteriores verificam OUTRAS mudanças: correm com a correcção
+# DESLIGADA (= a 7.7, verificado ao vértice em
+# `test_v771.test_com_a_correccao_desligada_e_a_7_7`). A área nova é verificada
+# contra a 7.7 em test_v771.py (contém-na sempre; arquivo nunca mais permissivo).
+_MODULOS_SEM_771 = _MODULOS_SEM_70 | {"test_v751", "test_v76", "test_v761"}
+
+
+def cos_wi_77(geom, dlat):
+    """O cosseno único da 7.7."""
+    import math
+    return [math.cos(math.radians(max(abs(geom.bounds[1]), abs(geom.bounds[3]))))]
+
+
+@pytest.fixture(autouse=True)
+def _correccao_771_desligada(request, monkeypatch):
+    if request.module.__name__.rsplit(".", 1)[-1] in _MODULOS_SEM_771:
+        motores = [_motor_actual()]
+        if "eng" in request.fixturenames:
+            motores.append(request.getfixturevalue("eng"))
+        for m in motores:
+            monkeypatch.setattr(m, "_cos_deslocacao_wi", cos_wi_77)
+    yield
+
+
 _MT_71_RE = re.compile(r"\bMT\s+ABV\b")
 
 

@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.7"
+APP_VERSION = "7.7.1"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -4593,10 +4593,18 @@ def area_sigmet(texto, ref=None):
     ou o próprio SIGMET diz que é toda a FIR). Polígono vazio = fora da área.
     """
     t, corpo = _corpo_boletim(texto)
-    geom, desc = _area_boletim(t, corpo, ref)
+    antigas = []
+    geom, desc = _area_boletim(t, corpo, ref, antigas)
     if geom is None:
         return None, desc
-    geom = _clean_poly(FIR_POLYGON.intersection(_buffer_nm(geom, _SIGMET_MARGEM_NM)))
+    geom = _buffer_nm(geom, _SIGMET_MARGEM_NM)
+    for g in antigas:
+        # (7.7.1) Os arcos da margem são aproximados por segmentos: sem isto a
+        # área nova podia perder uns metros (até ~10 m) da margem da 7.7.
+        g = _buffer_nm(g, _SIGMET_MARGEM_NM)
+        if not geom.covers(g):
+            geom = unary_union([geom, g])
+    geom = _clean_poly(FIR_POLYGON.intersection(geom))
     return geom, f"{desc} + {_SIGMET_MARGEM_NM} NM"
 
 
@@ -4725,12 +4733,32 @@ def _area_linhas(corpo):
 _QUAL_PERTO_GRAUS = 1
 
 
-def _area_boletim(t, corpo, ref=None):
+def _cos_deslocacao_wi(geom, dlat):
+    """
+    (7.7.1) Cossenos com que se desloca em longitude uma área "WI" que anda
+    `dlat` graus em latitude: os dos dois extremos de latitude por onde ela
+    passa (antes e depois de se mover). A envolvente das deslocações cobre
+    qualquer latitude intermédia. Até à 7.7 usava-se só o da latitude mais a
+    norte da área antes de se mover (o primeiro, que fica: a área nunca é menor
+    do que a da 7.7): num MOV na diagonal a área ia parar longe ou perto demais
+    e a margem de 10 NM ficava curta de um lado — 3,9 NM a menos no SIGMET real
+    U02 211100/211500 de 21-dez-2026 (MOV SE 40KT).
+    """
+    _, y0, _, y1 = geom.bounds
+    lats = [abs(y) for y in (y0, y1, y0 + dlat, y1 + dlat)]
+    # 89°: só para uma deslocação absurda ("MOV N 999KT") não passar do pólo
+    return [math.cos(math.radians(lat))
+            for lat in (max(abs(y0), abs(y1)), min(lats), min(max(lats), 89))]
+
+
+def _area_boletim(t, corpo, ref=None, antigas=None):
     """
     Área de um SIGMET/AIRMET, SEM margem e sem recorte à FIR: WI polígono ou
     círculo, "D OF LINE …" (4.5), ou os qualificadores do GAMET, estendida
     pelo MOV. Devolve (geometria, descrição) ou (None, "toda a área (…)") se
     não se perceber. Partilhada por area_sigmet (3.0) e ler_airmet (4.0).
+    `antigas` (lista, 7.7.1) recebe a área que a 7.7 dava a um "WI" com MOV,
+    contida na nova.
     """
     if re.search(r"\bENTIRE FIR\b", corpo):
         return None, "toda a área"
@@ -4826,9 +4854,11 @@ def _area_boletim(t, corpo, ref=None):
             _, fy0, _, fy1 = FIR_POLYGON.bounds
             ks = [math.cos(math.radians(fy0 - 1)), math.cos(math.radians(fy1 + 1))]
         else:
-            ks = [math.cos(math.radians(max(abs(geom.bounds[1]), abs(geom.bounds[3]))))]
+            ks = _cos_deslocacao_wi(geom, dist * math.cos(rumo))
         movidos = [affinity.translate(geom, xoff=dist * math.sin(rumo) / k,
                                       yoff=dist * math.cos(rumo)) for k in ks]
+        if antigas is not None and not (por_linhas or qualificadores):
+            antigas.append(unary_union([geom, movidos[0]]).convex_hull)
         geom = unary_union([geom] + movidos).convex_hull
         if geom45 is not None and not geom45.is_empty:
             # A deslocação da 4.5 (área recortada, cos do seu extremo norte)
