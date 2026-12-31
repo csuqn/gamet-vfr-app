@@ -890,6 +890,21 @@ SIGMET, COT/LAN/MAR continuam a não recortar nada. AIRMET: sem margem; sem
 MOV, igual à 4.5 dentro da FIR; com MOV pode crescer. `parse_gamet` igual
 (`base` só nos boletins).
 
+**Deslocação de um `WI` com MOV (7.7.1, verificação dos SIGMETs de
+31-dez-2026; só geometria).** Até à 7.7 a deslocação em longitude usava um só
+cosseno, o da latitude mais a norte da área antes de se mover: num MOV na
+diagonal a área ia parar longe demais (rumos para sul) ou perto demais (rumos
+para norte) e a margem de 10 NM ficava curta de um lado — 3,9 NM a menos no U02
+real 211100/211500 de 21-dez-2026 (`MOV SE 40KT`), 0,4 a 1,65 NM noutros 5; nenhum
+dos 52 pontos teve decisão errada no arquivo. Agora `_cos_deslocacao_wi` dá os
+cossenos dos dois extremos de latitude por onde a área passa (antes e depois de
+se mover), mais o da 7.7, e fica a envolvente. A área nova contém sempre a da
+7.7: `area_sigmet` junta também a margem dela (`antigas`), porque os arcos dos
+10 NM são segmentos e perdiam-se até ~10 m. Vale para SIGMET e AIRMET (este sem
+margem); sem MOV, linhas e qualificadores iguais. Os módulos que comparam por
+igualdade com motores fixos anteriores correm com a correcção desligada
+(`conftest._correccao_771_desligada`).
+
 **Qualificadores só com graus nos boletins (4.6, PR #33).** SIGMETs reais T02
 010850/011250 (`EMBD TS FCST S OF N33`) e T03 011250/011650 (`S OF N34`): os
 minutos podem faltar e valem 00' (Anexo 3, a mesma regra da 3.5 para as
@@ -1383,7 +1398,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3509 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py` + 46 do `test_v77.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3433 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3538 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py` + 46 do `test_v77.py` + 29 do `test_v771.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3509 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1843,6 +1858,14 @@ python3 -m pytest
 - `tests/test_v77.py` — aviso "Possível gralha no boletim do IPMA" (GAMETs reais
   270300, 162100, 201500…), formas conhecidas sem aviso, sem repetir outros avisos,
   decisões iguais com e sem ele, conjunto fixo no arquivo, Streamlit e script
+- `tests/test_v771.py` — `WI` com MOV (7.7.1): 6 SIGMETs reais com a margem
+  inteira (e o défice da 7.7), decisão no ponto que faltava no U02 de 21-dez,
+  polígonos/círculos/duas posições gerados nos 16 rumos contra uma deslocação
+  calculada à parte (vértice a vértice, cos da latitude média, haversine),
+  AIRMET sem margem, área ⊇ 7.7, sem MOV/linhas/qualificadores idênticos; contra
+  o motor da **7.7** (`tests/referencia/app_7_7.py`, cópia fixa do `app.py` do
+  main b958cb0; não editar): boletins e GAMETs do arquivo nunca mais permissivos.
+  Outras sementes: `GAMET_SEMENTE=n GAMET_CASOS=400`
 - `tests/test_v765.py` — abrir com o arquivo sem ir ao IPMA (Streamlit e
   NiceGUI), botão "Recarregar do IPMA", IPMA quando o arquivo não serve,
   desistir ao 1.º ConnectTimeout (a recolha não), sem alertas ao abrir
