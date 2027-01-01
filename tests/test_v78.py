@@ -112,6 +112,13 @@ def test_viva_mas_pagina_sem_boletins(eng, bol):
     assert [t for k, t in r["avisos"] if k == "ok"] == [f"📡 IPMA lido há 5 min ({_min(5):%H:%MZ})."]
 
 
+def test_a_hora_e_a_da_pagina_com_boletins(eng):
+    """Página vazia há 5 min e com boletins há 30: os SIGMETs foram vistos há 30."""
+    r = _r(eng, _rec(5, 30))
+    assert [t for k, t in r["avisos"] if k == "ok"] == [
+        f"✅ Sem SIGMET/AIRMET em vigor · IPMA lido há 30 min ({_min(30):%H:%MZ})."]
+
+
 def test_com_sigmet_so_a_hora(eng):
     r = _r(eng, _rec(5, 5), [SIGMET])
     assert [t for k, t in r["avisos"] if k == "ok"] == [f"📡 IPMA lido há 5 min ({_min(5):%H:%MZ})."]

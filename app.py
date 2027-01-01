@@ -6806,15 +6806,20 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
         if fonte == "arquivo_recurso" and boletins_at is None and recolha:
             if recolha["boletins_em"] and agora - recolha["boletins_em"] <= _RECOLHA_MAX:
                 boletins_at = recolha["boletins_em"]
-            idade = max(0, int((agora - recolha["em"]).total_seconds() // 60))
-            ha = f"{idade // 60}h{idade % 60:02d}m" if idade >= 60 else f"{idade} min"
+
+            def _ha(h):
+                idade = max(0, int((agora - h).total_seconds() // 60))
+                return f"{idade // 60}h{idade % 60:02d}m" if idade >= 60 else f"{idade} min"
             if agora - recolha["em"] > _RECOLHA_MAX:
-                av.append(("aviso", f"📡 **Recolha do IPMA parada há {ha}** — a última foi a "
+                av.append(("aviso", f"📡 **Recolha do IPMA parada há {_ha(recolha['em'])}** — a última foi a "
                                     f"{recolha['em']:%d/%m às %H:%MZ}. Pode faltar um SIGMET, um "
                                     "AIRMET ou uma emenda ao GAMET emitidos depois disso. "
                                     "Recarrega do IPMA ou confirma no Self-Briefing."))
             else:
-                lido = f"IPMA lido há {ha} ({recolha['em']:%H:%MZ})"
+                # Sem SIGMET conta a última página que trazia boletins, que pode ser
+                # anterior à última leitura (a página vem vazia antes de cada emissão)
+                h = boletins_at if boletins_at and not sig and not air else recolha["em"]
+                lido = f"IPMA lido há {_ha(h)} ({h:%H:%MZ})"
         verificado = fonte == "ipma" or boletins_at is not None
         onde = ("em vigor no IPMA" if fonte == "ipma"
                 else f"em vigor ({boletins_fonte or 'arquivo'})")
