@@ -90,8 +90,10 @@ def _rec(em, bol=None):
 def test_recente_diz_nil_com_a_hora_da_recolha(eng, idade):
     r = _r(eng, _rec(idade, idade))
     assert r["faixa_sig"] == ("NIL", "GO")
-    assert f"verificado às {_min(idade):%H:%MZ}" in _txt(r)
-    assert f"Última recolha do IPMA há {idade} min" in _txt(r) and PARADA not in _txt(r)
+    # 7.8.2: uma só linha (pedido do Duarte: duas diziam o mesmo)
+    assert [t for k, t in r["avisos"] if k == "ok"] == [
+        f"✅ Sem SIGMET/AIRMET em vigor · IPMA lido há {idade} min ({_min(idade):%H:%MZ})."]
+    assert PARADA not in _txt(r)
 
 
 @pytest.mark.parametrize("idade, texto", [(46, "46 min"), (80, "1h20m")])
@@ -107,6 +109,12 @@ def test_viva_mas_pagina_sem_boletins(eng, bol):
     """~45 min antes de cada emissão a página vem vazia: sem alerta e sem NIL."""
     r = _r(eng, _rec(5, bol))
     assert r["faixa_sig"] == ("N/VERIF.", None) and PARADA not in _txt(r)
+    assert [t for k, t in r["avisos"] if k == "ok"] == [f"📡 IPMA lido há 5 min ({_min(5):%H:%MZ})."]
+
+
+def test_com_sigmet_so_a_hora(eng):
+    r = _r(eng, _rec(5, 5), [SIGMET])
+    assert [t for k, t in r["avisos"] if k == "ok"] == [f"📡 IPMA lido há 5 min ({_min(5):%H:%MZ})."]
 
 
 def test_sem_sinal_igual_a_7_7_1(eng):

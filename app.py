@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.8.1"
+APP_VERSION = "7.8.2"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -6795,7 +6795,7 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
     #    "SIGMET APPLICABLE" do próprio texto.
     # Desde a 3.0 cada SIGMET completo põe NO-GO só na sua área (+ margem);
     # sem área legível, ou só com o identificador do GAMET, toda a área.
-    sig, air, verificado, onde = [], [], False, ""
+    sig, air, verificado, onde, lido = [], [], False, "", ""
     if fonte in ("ipma", "arquivo_recurso") and boletins is not None:
         sig, air = active_bulletins(boletins, agora)
         # (7.6.4, decisão do Duarte a 25-dez-2026) No recurso ao arquivo só é
@@ -6814,7 +6814,7 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                                     "AIRMET ou uma emenda ao GAMET emitidos depois disso. "
                                     "Recarrega do IPMA ou confirma no Self-Briefing."))
             else:
-                av.append(("ok", f"📡 Última recolha do IPMA há {ha} ({recolha['em']:%H:%MZ})."))
+                lido = f"IPMA lido há {ha} ({recolha['em']:%H:%MZ})"
         verificado = fonte == "ipma" or boletins_at is not None
         onde = ("em vigor no IPMA" if fonte == "ipma"
                 else f"em vigor ({boletins_fonte or 'arquivo'})")
@@ -6901,10 +6901,17 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
         if fonte == "arquivo_hist":
             av.append(("ok", "✅ Nenhum SIGMET/AIRMET LPPC arquivado durante a validade "
                              "deste GAMET."))
+        elif lido:
+            # (7.8.2, pedido do Duarte) uma só linha, sem repetir a hora
+            av.append(("ok", f"✅ Sem SIGMET/AIRMET em vigor · {lido}."))
+            lido = ""
         elif boletins_at:
             av.append(("ok", f"✅ Sem SIGMET/AIRMET LPPC em vigor "
                              f"({boletins_fonte or 'página do IPMA'}, "
                              f"verificado às {boletins_at:%H:%MZ})."))
+
+    if lido:
+        av.append(("ok", f"📡 {lido}."))
 
     if has_sigmet:
         coberto = not any("GAMET, sem área" in b.value for b in sblocos)
