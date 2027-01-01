@@ -30,5 +30,11 @@ repositório, mas só neste, com uma chave própria (*deploy key*).
 6. De 15 em 15 min: `crontab -e` e acrescentar a linha
    `9,24,39,54 * * * * $HOME/gamet-vfr-app/scripts/recolha_casa.sh >> $HOME/recolha.log 2>&1`
 
+O relógio da máquina tem de estar certo (o Raspberry Pi OS acerta-o pela rede).
+
+**Atenção à chave:** uma *deploy key* com escrita dá acesso ao repositório inteiro,
+também ao `main`, que é o que a app publica. Não copies `~/.ssh/id_ed25519` para
+outro lado. Mais seguro: proteger o `main` em *Settings → Branches*.
+
 Deve haver **uma só** recolha em casa: ao passar para outra máquina, desligar a
 anterior. Para retirar o acesso a uma máquina, apagar a *deploy key* dela.

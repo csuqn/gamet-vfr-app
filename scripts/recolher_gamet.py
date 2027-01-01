@@ -94,12 +94,15 @@ _LPPC_RE = re.compile(r"LPPC\s+(?:GAMET|SIGMET|AIRMET)\s")
 
 def recolher_sigmets(rede, agora):
     """Guarda os SIGMET/AIRMET da página. Devolve (respondeu, boletins): se o
-    IPMA devolveu a página certa e se ela trazia boletins LPPC, todos em
-    formato conhecido (só assim a app pode dizer que não há SIGMETs)."""
+    IPMA devolveu a página certa, e "todos" (trazia boletins LPPC e ficaram todos
+    guardados em formato conhecido: só assim a app pode dizer que não há
+    SIGMETs), "falta" (algum não ficou) ou "nenhum" (página sem boletins)."""
     raw = _pagina_bruta(rede)
+    certa = bool(_PAGINA_RE.search(raw))
     boletins = bool(_LPPC_RE.search(_limpar(raw)))
+    desconhecido = False
     por_guardar = len(re.findall(r"LPPC\s+(?:SIGMET|AIRMET)\s", _limpar(raw)))
-    respondeu = boletins or bool(_PAGINA_RE.search(raw))
+    respondeu = boletins or certa
     if os.environ.get("GUARDAR_PAGINA") == "1" and raw:
         pag = DESTINO.parent / "paginas" / f"{agora:%Y%m%dT%H%MZ}.html"
         pag.parent.mkdir(parents=True, exist_ok=True)
@@ -123,11 +126,14 @@ def recolher_sigmets(rede, agora):
             por_guardar -= 1
         else:
             d = _guardar(pasta / "desconhecidos", "", texto, agora)
-            boletins = False
+            desconhecido = True
         if d:
             print("Novo boletim:", d)
     # Um boletim da página que não foi guardado (fora de <pre>, dois no mesmo bloco)
-    return respondeu, boletins and por_guardar == 0
+    if desconhecido or por_guardar:
+        return respondeu, "falta"
+    # Um endereço de reserva pode trazer só o GAMET: não prova que não há SIGMETs
+    return respondeu, "todos" if boletins and certa else "nenhum"
 
 
 # ---------------------------------------------------------------------
@@ -142,13 +148,17 @@ def gravar_sinal(base, agora, boletins):
     hora = f"{agora:%Y-%m-%dT%H:%MZ}"
     try:
         antes = json.loads(alvo.read_text(encoding="utf-8"))
-        sinal = {k: antes.get(k) for k in ("boletins_em", "ultimo_boletim")}
+        sinal = {k: antes.get(k) for k in ("boletins_em", "ultimo_boletim", "falta")}
     except (OSError, ValueError, AttributeError):
-        sinal = {"boletins_em": None, "ultimo_boletim": None}
+        sinal = {"boletins_em": None, "ultimo_boletim": None, "falta": False}
     sinal["em"] = hora
-    if boletins:
+    if boletins == "falta":
+        # Há um boletim que a app não vai ter: até uma página toda guardada, nada
+        # pode dizer que não há SIGMETs.
+        sinal.update(boletins_em=None, falta=True)
+    elif boletins == "todos":
         sig = json.loads((base / "indice.json").read_text(encoding="utf-8"))["sigmets"]
-        sinal.update(boletins_em=hora, ultimo_boletim=sig[-1]["ficheiro"] if sig else None)
+        sinal.update(boletins_em=hora, falta=False, ultimo_boletim=sig[-1]["ficheiro"] if sig else None)
     alvo.parent.mkdir(parents=True, exist_ok=True)
     alvo.write_text(json.dumps(sinal, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 

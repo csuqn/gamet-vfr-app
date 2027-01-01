@@ -337,7 +337,9 @@ def estado_recolha(sinais, ficheiros, agora=None):
 
     `ficheiros`: os SIGMET/AIRMET do índice que a app está a usar. Um sinal que
     refira um boletim que não está lá (índice mais antigo do que o sinal) não
-    serve para dizer que não há SIGMETs. Horas no futuro são ignoradas.
+    serve para dizer que não há SIGMETs, nem nenhum outro: a app sabe que lhe falta
+    um. O mesmo se um sinal diz que viu um boletim que não ficou guardado ("falta")
+    depois da hora do outro. Horas no futuro são ignoradas.
     """
     agora = agora or datetime.now(timezone.utc)
 
@@ -348,15 +350,20 @@ def estado_recolha(sinais, ficheiros, agora=None):
             return None
         return h if h <= agora + timedelta(minutes=5) else None
 
-    em, bol = [], []
+    em, bol, faltas, desconhecido = [], [], [], False
     for s in sinais or []:
         h = hora(s.get("em"))
         if h is None:
             continue
         em.append(h)
         b, ultimo = hora(s.get("boletins_em")), s.get("ultimo_boletim", "")
-        if b and (ultimo is None or ultimo in (ficheiros or ())):
+        if s.get("falta"):
+            faltas.append(h)
+        elif ultimo is not None and ultimo not in (ficheiros or ()):
+            desconhecido = True
+        elif b:
             bol.append(b)
+    bol = [] if desconhecido else [b for b in bol if all(b > f for f in faltas)]
     return {"em": max(em), "boletins_em": max(bol, default=None)} if em else None
 
 
@@ -2980,7 +2987,10 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
 
     def _fechar_sub():
         if (sub is not None and sem_fenomeno is not None and not sub["descartada"]
-                and len(blocks) == sub["n0"]):
+                and (len(blocks) == sub["n0"]
+                     # (7.8) só valores sem intensidade escrita e uma parte por ler
+                     or (sub.get("por_ler") and sub.get("sem_int") and all(
+                         b.layer.endswith(_INT_NAO_ESCRITA) for b in blocks[sub["n0"]:])))):
             txt = " ".join(t for t in sub["linhas"] if t)
             if not _SEM_CONTEUDO_RE.fullmatch(txt):
                 avisos_pend.append((f"{sub['campo']}: {txt}", sub.get("item"),
@@ -3470,13 +3480,20 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
         ambigua = current_ambigua
 
         # (7.8) TURB/ICE/MTW só com o nível: intensidade não escrita → severa.
-        # Não, se a subentrada já trouxe um valor ("… MOD" + "SFC/FL050" numa
-        # linha de continuação).
+        # Numa subentrada que já trouxe um valor escrito só se a parte tiver
+        # superfície própria ("MAR MOD SFC/FL050 LAN SFC/FL100") e esse valor já
+        # tiver nível: em "… MOD" + "SFC/FL050" a intensidade está escrita.
         cam_sem_int = ""
-        if _sem_int and state in ("TURB", "ICE", "MTW") and len(blocks) == sub["n0"]:
-            cam_sem_int = _camada_sem_intensidade(content)
-            if cam_sem_int and sem_intensidade is not None:
-                sem_intensidade.append(f"{campo_txt}: {content}")
+        if _sem_int and state in ("TURB", "ICE", "MTW"):
+            escritos = [b for b in blocks[sub["n0"]:] if not b.layer.endswith(_INT_NAO_ESCRITA)]
+            if not escritos or (superficies and all(b.layer for b in escritos)):
+                cam_sem_int = _camada_sem_intensidade(content)
+            if cam_sem_int:
+                sub["sem_int"] = True
+                if sem_intensidade is not None:
+                    sem_intensidade.append(f"{campo_txt}: {content}")
+            elif not (re.search(r"MOD|SEV|HVY", content) or _so_area(content)):
+                sub["por_ler"] = True       # não cala o aviso da subentrada
 
         # ---- PARSE por estado ----
 
@@ -5690,13 +5707,17 @@ _SEM_INT_NEUTRO_RE = re.compile(
     r"\bMOV\s+[NSEW]{1,3}\s+\d{1,3}\s*KT\b|\b(?:INTSF|WKN|NC|STNR)\b")
 
 
+def _so_area(content):
+    return all(_SO_AREA_TOK_RE.fullmatch(t) or _COORD_MAIS_TOK_RE.fullmatch(t)
+               for t in re.findall(r"[^\s:,;.=]+", content))
+
+
 def _camada_sem_intensidade(content):
     """A camada de uma linha só com nível (além de área, superfície, LCA, janela,
     movimento e tendência); "" se não tem nível ou se tem mais alguma coisa."""
     niveis = _NIVEL_SEM_INT_RE.findall(content)
     resto = _SEM_INT_NEUTRO_RE.sub(" ", _NIVEL_SEM_INT_RE.sub(" ", content))
-    if not niveis or not all(_SO_AREA_TOK_RE.fullmatch(t) or _COORD_MAIS_TOK_RE.fullmatch(t)
-                             for t in re.findall(r"[^\s:,;.=]+", resto)):
+    if not niveis or not _so_area(resto):
         return ""
     return " ".join(dict.fromkeys(niveis)) + " " + _INT_NAO_ESCRITA
 

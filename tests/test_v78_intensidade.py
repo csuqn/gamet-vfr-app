@@ -87,6 +87,33 @@ def test_cada_subentrada_por_si(eng):
     assert [(b.value, b.window) for b in _bl(eng, g)] == [("SEV", "09–11Z"), ("MOD", "13–15Z")]
 
 
+@pytest.mark.parametrize("txt, esperado", [
+    ("TURB:MAR SFC/FL050 LAN SFC/FL100", [("SEV", "MAR"), ("SEV", "LAN")]),
+    ("TURB:18/21 MAR AND COT SFC/FL050 LAN SFC/FL100", [("SEV", "COT/MAR"), ("SEV", "LAN")]),
+    ("TURB:MAR SFC/FL050\nLAN SFC/FL100", [("SEV", "MAR"), ("SEV", "LAN")]),
+    ("ICE:N OF N4000 MAR ABV FL050 LAN ABV FL070", [("SEV", "MAR"), ("SEV", "LAN")]),
+    # Com um valor escrito na linha, cada parte leva também a área que a 4.7.5 dava
+    # à linha inteira (garantia da 4.7.6): mais severo, nunca menos
+    ("TURB:MAR MOD SFC/FL050 LAN SFC/FL100", [("MOD", "LAN/MAR"), ("SEV", "LAN/MAR")]),
+    ("TURB:MAR SFC/FL050 LAN MOD SFC/FL100", [("SEV", "LAN/MAR"), ("MOD", "LAN/MAR")]),
+    ("TURB:MOD LAN SFC/FL050", [("MOD", "")]),          # a intensidade está escrita
+])
+def test_cada_parte_com_superficie_propria(eng, txt, esperado):
+    g = build_gamet("SECN I " + txt)
+    assert [(b.value, b.surface) for b in _bl(eng, g)] == esperado
+    avisos = [md for _, md in eng.analisar_gamet(g, agora=T)["avisos"] if "Intensidade não escrita" in md]
+    assert len(avisos) == sum(v == "SEV" for v, _ in esperado)
+
+
+@pytest.mark.parametrize("txt", ["TURB:MAR SFC/FL050 LAN XYZ SFC/FL100",
+                                 "ICE:N OF N4000 MAR ABV FL050 LAN M0D ABV FL070"])
+def test_parte_por_ler_continua_a_avisar(eng, txt):
+    g = build_gamet("SECN I " + txt)
+    assert len(eng.campos_nao_interpretados(g)) == 1 and len(eng.linhas_sem_intensidade(g)) == 1
+    r = eng.analisar_gamet(g, agora=T)
+    assert r["areas_nao_lidas"] and any("Campo não interpretado" in md for _, md in r["avisos"])
+
+
 def test_airmet_fica_como_estava(eng):
     for corpo in ("TURB FCST N OF N4000 SFC/FL050", "MTW FCST N OF N4000 ABV FL050"):
         la = eng.ler_airmet(f"LPPC AIRMET 1 VALID 211500/211900 LPPT- LPPC LISBOA FIR {corpo} STNR NC=")

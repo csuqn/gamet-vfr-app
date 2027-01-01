@@ -64,6 +64,17 @@ def test_fetch_sinais_nunca_rebenta(net, monkeypatch, resp):
     assert net.fetch_sinais_recolha() == []
 
 
+def test_dois_sinais_o_mais_antigo_nao_desmente_o_mais_recente(net):
+    novo = _sinal(_min(5), ultimo="sigmets/novo.txt")
+    falta = dict(_sinal(_min(5), None), falta=True)
+    for s in (novo, falta):
+        for par in ([s, _sinal(_min(20))], [_sinal(_min(20)), s]):
+            assert net.estado_recolha(par, [FICH], AGORA) == {"em": _min(5), "boletins_em": None}
+    # A página toda guardada depois da falta já serve
+    antiga = dict(_sinal(_min(20), None), falta=True)
+    assert net.estado_recolha([antiga, _sinal(_min(5))], [FICH], AGORA)["boletins_em"] == _min(5)
+
+
 # ---- analisar_gamet ----
 def _r(eng, rec, bol=(), at=None, fonte="arquivo_recurso"):
     return eng.analisar_gamet(G250300, fonte, boletins=list(bol), boletins_at=at,
@@ -166,6 +177,24 @@ def test_sem_pagina_certa_nao_grava(rec, monkeypatch, pagina, status):
                                    f"<pre>{SIGMET} {AIRMET}</pre>", f"<p>{SIGMET}</p>"])
 def test_boletim_por_guardar_nao_da_nil(rec, monkeypatch, extra):
     s = _volta(rec, monkeypatch, f"{CAB}<pre>{G250300}</pre>{extra}")
+    assert s["em"] and s["boletins_em"] is None
+
+
+@pytest.mark.parametrize("extra", ["<pre>LPPC SIGMET U01 VALID 01 1200/011600 texto</pre>",
+                                   f"<pre>{SIGMET} {AIRMET}</pre>"])
+def test_boletim_por_guardar_apaga_o_nil_da_volta_anterior(rec, net, monkeypatch, extra):
+    boa = f"{CAB}<pre>{G250300}</pre>"
+    assert _volta(rec, monkeypatch, boa)["boletins_em"]
+    s = _volta(rec, monkeypatch, boa + extra)
+    assert s["falta"] is True and s["boletins_em"] is None
+    s = _volta(rec, monkeypatch, CAB)                 # página vazia: continua a faltar
+    assert s["falta"] is True and s["boletins_em"] is None
+    s = _volta(rec, monkeypatch, boa)
+    assert s["falta"] is False and s["boletins_em"]
+
+
+def test_so_o_gamet_noutro_endereco_nao_da_nil(rec, monkeypatch):
+    s = _volta(rec, monkeypatch, f"<pre>{G250300}</pre>")
     assert s["em"] and s["boletins_em"] is None
 
 
