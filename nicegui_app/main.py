@@ -68,10 +68,11 @@ def _md(txt):
 # (analisar_gamet, em app.py). Aqui só se desenha o resultado.
 # ---------------------------------------------------------------------
 def analisar(texto, fonte, boletins=None, boletins_at=None, boletins_fonte="",
-             indice=None, entrada=None, boletins_arquivo=None, ipma_consultado=True):
+             indice=None, entrada=None, boletins_arquivo=None, ipma_consultado=True,
+             recolha=None):
     return M.analisar_gamet(texto, fonte, boletins, boletins_at, boletins_fonte,
                             indice, entrada, boletins_arquivo=boletins_arquivo,
-                            ipma_consultado=ipma_consultado)
+                            ipma_consultado=ipma_consultado, recolha=recolha)
 
 
 def _boletins_arquivo_recentes():
@@ -87,12 +88,20 @@ def _boletins_arquivo_recentes():
 def obter_gamet_actual(ir_ao_ipma=False):
     """O último GAMET em vigor do arquivo, sem esperar pelo IPMA (7.6.5); se não
     houver, ou com ir_ao_ipma ("Recarregar do IPMA"), o IPMA e depois o arquivo."""
+    def do_arquivo():
+        """gamet_de_recurso + o sinal da recolha (7.8)"""
+        idx = M.fetch_arquivo_indice()
+        txt, info, arq = M.gamet_de_recurso(lambda: idx, M.fetch_arquivo)
+        rec = (M.estado_recolha(M.fetch_sinais_recolha(), [e.get("ficheiro") for e in idx[1]["sigmets"]])
+               if txt else None)
+        return txt, info, arq, rec
+
     if M._ARQUIVO_PRIMEIRO and not ir_ao_ipma:
-        txt, _, arq = M.gamet_de_recurso(M.fetch_arquivo_indice, M.fetch_arquivo)
+        txt, _, arq, rec = do_arquivo()
         if txt:
             return dict(texto=txt, fonte="arquivo_recurso", boletins=arq, boletins_at=None,
                         boletins_fonte="arquivo", erro=None, arquivo=arq,
-                        ipma_consultado=False)
+                        ipma_consultado=False, recolha=rec)
     ok, res = M.fetch_gamet_ipma("", desistir_cedo=True)
     if ok:
         return dict(texto=res, fonte="ipma",
@@ -100,13 +109,13 @@ def obter_gamet_actual(ir_ao_ipma=False):
                     boletins_at=M._IPMA_LAST["at"], boletins_fonte="página do IPMA", erro=None,
                     arquivo=_boletins_arquivo_recentes())
     pagina = M.extract_bulletins_from_html(M._IPMA_LAST["sem_gamet"])
-    txt, info, arq = M.gamet_de_recurso(M.fetch_arquivo_indice, M.fetch_arquivo)
+    txt, info, arq, rec = do_arquivo()
     if txt:
         return dict(texto=txt, fonte="arquivo_recurso", boletins=arq + [b for b in pagina if b not in arq],
                     # None = página do IPMA não vista (7.6.4: "N/VERIF.")
                     boletins_at=datetime.now(timezone.utc) if pagina else None,
                     boletins_fonte="página do IPMA + arquivo" if pagina else "arquivo", erro=res,
-                    arquivo=arq)
+                    arquivo=arq, recolha=rec)
     return dict(texto="", fonte=None, boletins=None, boletins_at=None, boletins_fonte="",
                 erro=f"{res}\n\nArquivo: {info}.")
 
@@ -390,7 +399,7 @@ async def pagina():
         caixa.value = g["texto"]
         await analisar_e_desenhar(g["texto"], g["fonte"], g["boletins"],
                                   g["boletins_at"], g["boletins_fonte"], None, None,
-                                  g.get("arquivo"), g.get("ipma_consultado", True))
+                                  g.get("arquivo"), g.get("ipma_consultado", True), g.get("recolha"))
 
     ui.button("Recarregar do IPMA", icon="refresh",
               on_click=lambda: carregar_actual(True)).classes("w-full").props("flat no-caps")

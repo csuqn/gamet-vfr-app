@@ -112,6 +112,8 @@ def analisar(eng, texto):
     for s, leitura in eng.subentradas_alargadas(texto):
         r["alertas"].append(f"Cardinal solto antes de BTN (área alargada a {leitura}) → {s}")
     # Mesma verificação do aviso do briefing (3.9): por subentrada, no motor.
+    for p in eng.linhas_sem_intensidade(texto) if hasattr(eng, "linhas_sem_intensidade") else ():
+        r["alertas"].append(f"Sem intensidade escrita (lida como SEV) → {p}")
     for p in eng.campos_nao_interpretados(texto):
         r["alertas"].append(f"Campo sem fenómeno gerado → {p}")
     # (6.1) Nome de campo que a app não conhece — o mesmo aviso do briefing.

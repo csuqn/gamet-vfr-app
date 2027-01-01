@@ -28,6 +28,7 @@ informativa. Sem nada da tabela num ponto → `GO`.
 | TURB, ICE ou MTW severo só a partir do FL100 ou mais alto | GO COND. |
 | TURB ou ICE `MOD` | GO |
 | MTW `MOD` | MARGINAL |
+| TURB, ICE ou MTW sem intensidade escrita, só com o nível | NO-GO |
 | Vento à superfície ≥ 30 kt | NO-GO |
 | SIGWX `SQL`, `FZRA`, `FZDZ`, `DS`, `SS`, `FC`, `TC` ou `GR` | NO-GO |
 | `MT OBSC` | NO-GO |
@@ -48,6 +49,8 @@ Notas:
   `FL100/FL150`) e **todo** o fenómeno severo nesse ponto está a partir do FL100;
   se algum começa mais baixo, ou não se sabe onde começa, é NO-GO. O tecto é
   1000 ft abaixo do limite inferior: `ABV FL120` → "GO abaixo do FL110".
+- **Sem intensidade escrita** (`TURB:N OF N4000 SFC/FL100`, sem `MOD` nem
+  `SEV`): conta como severo, seja qual for o nível. Nunca é GO COND.
 - **Vento com rajada:** conta o valor mais alto.
 - **CB colado a outra nuvem.** Em SIG CLD, um CB escrito a seguir a uma camada
   de nuvens, sem área nem superfície própria imediatamente antes (`N OF N4000

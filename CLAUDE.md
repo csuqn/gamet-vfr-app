@@ -621,6 +621,7 @@ definir `FIR_POLYGON` — não entram na decisão.
 | TURB ou ICE MOD | informativo, não altera decisão |
 | MTW (onda de montanha) SEV | NO-GO |
 | MTW MOD | MARGINAL (≠ TURB MOD: descendentes junto ao relevo) |
+| TURB / ICE / MTW sem intensidade escrita, só com o nível | NO-GO, como SEV, com aviso; nunca GO COND. (desde a 7.8) |
 | SFC WSPD ≥ 30 kt | NO-GO |
 | SIGWX SQL / FZRA / FZDZ / DS / SS / GR / FC | NO-GO |
 | MT OBSC | NO-GO |
@@ -1223,6 +1224,34 @@ falhou. O GAMET seguinte só aparece quando entra em vigor. `fetch_gamet_ipma(de
 `ConnectTimeout` acaba a tentativa (10 s em vez de 70); a recolha continua a tentar
 todos. Decisões iguais. Testes em `test_v765.py`.
 
+**Sinal de vida da recolha (7.8, pedido do Duarte a 1-jan-2027; g.2 do W52; só
+apresentação).** Cada volta em que a página certa do IPMA responde grava
+`recolha/<origem>.json` no ramo `dados` (`gravar_sinal` em
+`scripts/recolher_gamet.py`; origem `casa` ou `github`, um ficheiro por máquina
+para nunca haver conflito): `em` (a hora), `boletins_em` (a última vez que a página
+trazia boletins LPPC e ficaram **todos** guardados em formato conhecido) e
+`ultimo_boletim` (o SIGMET/AIRMET mais recente do índice nessa altura). A app lê-os
+(`fetch_sinais_recolha`, `estado_recolha`) só com o GAMET do arquivo e sem ter visto
+a página (`analisar_gamet(…, recolha=)`): `boletins_em` até `_RECOLHA_MAX` (45 min) →
+"SIGMET NIL" e "verificado às" a hora da recolha; `em` há mais de 45 min → aviso
+sempre aberto "**Recolha do IPMA parada há …**" e "N/VERIF."; viva mas com a página
+ainda sem boletins (~45 min antes de cada emissão) → "N/VERIF.", sem alerta; sem
+sinal nenhum → igual à 7.7.1. Um sinal que refira um boletim que não está no índice
+lido não dá "NIL". Decisões iguais. O programa de casa é `scripts/recolha_casa.sh`
+(instalação em `docs/recolha-em-casa.md`). Testes em `test_v78.py`.
+
+**TURB/ICE/MTW sem intensidade (7.8, decisão do Duarte a 1-jan-2027; g.3 do W52;
+mudança de regra).** GAMET real 211500/212100 de 21-dez-2026: `TURB:18/21 N OF N4000
+LAN AND COT LCA SFC/FL100`. Até à 7.7.1 não gerava fenómeno (GO, com "Campo não
+interpretado"). Agora uma linha só com nível (`_camada_sem_intensidade`: além dele,
+só área, superfície, LCA, janela, movimento e tendência), numa subentrada ainda sem
+valor, conta como **SEV** na área e na janela dela, com "(intensidade não escrita)"
+no motivo e o aviso "**Intensidade não escrita**" em vez do outro. Nunca dá GO COND.
+Ficam como na 7.7.1: linha sem nível, com uma palavra que a app não conhece (`XYZ`,
+`M0D`: aviso de sempre), e os AIRMET (MARGINAL + aviso). Como passou a ser lida, a
+janela dela conta no «Resto do período» como a de outro fenómeno (a regra da 7.5
+deixa de se aplicar a esse texto). Testes em `test_v78_intensidade.py`.
+
 **Painel da zona (7.4, pedido do Duarte a 3/5-dez-2026; só apresentação).**
 Captura da Zona 3 às 12:37 (GAMET real 020900/021500): um NO-GO grande de uma
 janela 09–11Z que já tinha passado, o GO de agora numa linha pequena e a mesma
@@ -1398,7 +1427,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3538 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py` + 46 do `test_v77.py` + 29 do `test_v771.py`). Sem a NiceGUI não correm 29: os 5 do `test_nicegui.py` e os 18 do `test_v461.py` (o módulo inteiro), os 3 de NiceGUI do `test_v47.py` e 1 em cada um de `test_v39.py`, `test_v40.py` e `test_v42.py` — o pytest mostra "3509 passed, 8 skipped", porque um módulo saltado conta como um só. Devem passar a 100%.
+3630 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py` + 46 do `test_v77.py` + 29 do `test_v771.py` + 44 do `test_v78.py` + 47 do `test_v78_intensidade.py` + 1 do `test_regras_piloto.py` na 7.8). Sem a NiceGUI não correm os testes que a usam: 5 do `test_nicegui.py`, 18 do `test_v461.py` (módulos inteiros) e alguns no `test_v39`, `test_v40`, `test_v42`, `test_v47`, `test_v764`, `test_v765` e `test_v78`. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -1858,6 +1887,10 @@ python3 -m pytest
 - `tests/test_v77.py` — aviso "Possível gralha no boletim do IPMA" (GAMETs reais
   270300, 162100, 201500…), formas conhecidas sem aviso, sem repetir outros avisos,
   decisões iguais com e sem ele, conjunto fixo no arquivo, Streamlit e script
+- `tests/test_v78.py` — sinal de vida da recolha (7.8): gravação, app, NiceGUI e o
+  programa de casa com git real
+- `tests/test_v78_intensidade.py` — TURB/ICE/MTW sem intensidade lidos como SEV (7.8):
+  GAMET real 211500, formas que não mudam, AIRMET igual, nunca mais permissivo
 - `tests/test_v771.py` — `WI` com MOV (7.7.1): 6 SIGMETs reais com a margem
   inteira (e o défice da 7.7), decisão no ponto que faltava no U02 de 21-dez,
   polígonos/círculos/duas posições gerados nos 16 rumos contra uma deslocação
@@ -2143,6 +2176,8 @@ Ramos: `main` tem o código (é o que o Streamlit Cloud publica); `dados` tem
 os GAMETs recolhidos (`gamets/AAAA/MM/`) e os relatórios (`relatorios/`).
 Ficam separados para que cada recolha não reinicie a app publicada.
 
+- `scripts/recolha_casa.sh` — a recolha em casa (uma volta; cron de 15 em 15 min),
+  ver `docs/recolha-em-casa.md` (7.8).
 - `.github/workflows/recolha-gamet.yml` — GitHub Actions, **em cadeia**:
   cada execução fica ligada ~5h30, recolhe de 15 em 15 minutos e, no fim,
   lança a seguinte (`gh workflow run` com o GITHUB_TOKEN). O `schedule`
