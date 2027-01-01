@@ -2,6 +2,8 @@ streamlit>=1.50.0
 requests>=2.31.0
 shapely>=2.0.0
 matplotlib>=3.8.0
-folium>=0.16.0
+# 1.1.0 (29-dez-2026): o streamlit-folium perde o ícone dos marcadores e os números
+# das zonas aparecem como imagens partidas (tests/test_v781.py)
+folium>=0.16.0,<1.1
 streamlit-folium>=0.22.0
 pandas>=2.0.0

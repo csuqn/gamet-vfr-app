@@ -1429,7 +1429,7 @@ lógica com dados concretos.
 python3 -m pytest
 ```
 
-3648 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py` + 46 do `test_v77.py` + 29 do `test_v771.py` + 48 do `test_v78.py` + 61 do `test_v78_intensidade.py` + 1 do `test_regras_piloto.py` na 7.8). Sem a NiceGUI não correm os testes que a usam: 5 do `test_nicegui.py`, 18 do `test_v461.py` (módulos inteiros) e alguns no `test_v39`, `test_v40`, `test_v42`, `test_v47`, `test_v764`, `test_v765` e `test_v78`. Devem passar a 100%.
+3649 testes (contados com `python3 -m pytest --collect-only -q`, com a NiceGUI instalada: 2078 até à 4.6 + 18 do `test_v461.py` + 18 do `test_v47.py` + 7 do `test_v471.py` + 25 do `test_v472.py` + 12 do `test_v473.py` + 13 do `test_v474.py` + 37 do `test_v475.py` + 41 do `test_v476.py` + 65 do `test_v48.py` + 10 do `test_v481.py` + 50 do `test_v49.py` + 8 dos conjuntos fixos de 15/16-nov (#50) + 78 do `test_v51.py` + 135 do `test_v60.py` + 50 do `test_comparar_piloto.py` (31 até 14-dez-2026) + 7 do `test_v602.py` + 26 do `test_v61.py` + 94 do `test_v70.py` − 2 do `test_v60.py` + 3 dos conjuntos fixos de 24-nov: `test_v39`, `test_v43`, `test_v475` + 1 do conjunto fixo de 25-nov, `test_v43.SECN2_JANELA_43` + 80 do `test_v71.py` + 55 do `test_v72.py` + 20 do `test_v722.py` + 13 do `test_v73.py` (até à 7.5 dizia-se aqui 33: o total certo da 7.5 era 3077) + 1 do conjunto fixo de 30-nov, `test_v43.REGIOES_JANELA_24` + 9 do `test_arquivo_congelado.py` + 28 do `test_v74.py` + 11 do `test_v742.py` + 52 do `test_v743.py` + 34 do `test_v75.py` + 81 do `test_v751.py` (82 até à 7.6) + 146 do `test_v76.py` (148 na 7.6) + 80 do `test_v761.py` + 32 do `test_regras_piloto.py` + 46 do `test_v77.py` + 29 do `test_v771.py` + 48 do `test_v78.py` + 61 do `test_v78_intensidade.py` + 1 do `test_regras_piloto.py` na 7.8 + 1 do `test_v781.py`). Sem a NiceGUI não correm os testes que a usam: 5 do `test_nicegui.py`, 18 do `test_v461.py` (módulos inteiros) e alguns no `test_v39`, `test_v40`, `test_v42`, `test_v47`, `test_v764`, `test_v765` e `test_v78`. Devem passar a 100%.
 
 - `tests/test_parser.py` — VIS, base, TS, TURB/ICE, MT OBSC, VA
 - `tests/test_geometry.py` — geometria, SIGMET, **invariantes**
@@ -2120,6 +2120,12 @@ quando o utilizador interage com eles. Guarda o estado em
 **Tiles do mapa** — usar `tiles="OpenStreetMap"`. Os alias de CartoDB do
 Folium levam a serviços que passaram a exigir API key e o mapa aparece com
 marca de água "API KEY REQUIRED".
+
+**folium 1.1** (7.8.1, captura do Duarte de 1-jan-2027) — desde o 1.1.0 o `setIcon`
+dos marcadores não chega ao `streamlit-folium` (0.29.0): os números das zonas apareciam
+como imagens partidas. `requirements.txt` fica em `folium<1.1`; só subir se o
+`test_v781.py` passar com a versão nova. Uma biblioteca nova pode entrar na app
+publicada sem nenhuma mudança nossa, porque os `requirements` só dão mínimos.
 
 **Intersecções degeneradas** — podem produzir `GeometryCollection`, cujo
 `.boundary` é `None`, fazendo o fenómeno desaparecer do `polygonize`.
