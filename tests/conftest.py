@@ -789,6 +789,22 @@ def _regra_75_desligada(request, monkeypatch):
     yield
 
 
+# 7.8 (decisão do Duarte a 1-jan-2027): TURB/ICE/MTW só com o nível, sem
+# intensidade, conta como SEV. Os módulos que comparam com motores fixos
+# anteriores verificam outras mudanças: correm com a regra DESLIGADA (= a 7.7.1).
+# A regra é verificada em test_v78_intensidade.py.
+@pytest.fixture(autouse=True)
+def _regra_78_desligada(request, monkeypatch):
+    if request.module.__name__.rsplit(".", 1)[-1] in _MODULOS_SEM_70:
+        motores = [_motor_actual()]
+        if "eng" in request.fixturenames:
+            motores.append(request.getfixturevalue("eng"))
+        for m in motores:
+            if hasattr(m, "_camada_sem_intensidade"):
+                monkeypatch.setattr(m, "_camada_sem_intensidade", lambda c: "")
+    yield
+
+
 # 7.7.1: num boletim "WI …" com MOV a deslocação usa os cossenos dos dois
 # extremos de latitude (`_cos_deslocacao_wi`); até à 7.7 usava só o da latitude
 # mais a norte da área antes de se mover. Os módulos que comparam por igualdade

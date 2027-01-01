@@ -86,8 +86,23 @@ def _guardar(pasta, prefixo_validade, texto, agora):
     return destino
 
 
+# A página certa do IPMA, mesmo sem nenhum boletim (cabeçalho visto na página
+# guardada a 14-out-2026).
+_PAGINA_RE = re.compile(r"sigmet-container|SIGMET/AIRMET/GAMET", re.IGNORECASE)
+_LPPC_RE = re.compile(r"LPPC\s+(?:GAMET|SIGMET|AIRMET)\s")
+
+
 def recolher_sigmets(rede, agora):
+    """Guarda os SIGMET/AIRMET da página. Devolve (respondeu, boletins): se o
+    IPMA devolveu a página certa, e "todos" (trazia boletins LPPC e ficaram todos
+    guardados em formato conhecido: só assim a app pode dizer que não há
+    SIGMETs), "falta" (algum não ficou) ou "nenhum" (página sem boletins)."""
     raw = _pagina_bruta(rede)
+    certa = bool(_PAGINA_RE.search(raw))
+    boletins = bool(_LPPC_RE.search(_limpar(raw)))
+    desconhecido = False
+    por_guardar = len(re.findall(r"LPPC\s+(?:SIGMET|AIRMET)\s", _limpar(raw)))
+    respondeu = boletins or certa
     if os.environ.get("GUARDAR_PAGINA") == "1" and raw:
         pag = DESTINO.parent / "paginas" / f"{agora:%Y%m%dT%H%MZ}.html"
         pag.parent.mkdir(parents=True, exist_ok=True)
@@ -108,10 +123,44 @@ def recolher_sigmets(rede, agora):
             tipo = "AIRMET" if " AIRMET " in f" {texto} " else "SIGMET"
             num = re.search(r"(?:SIGMET|AIRMET)\s+(\S+)", texto).group(1)
             d = _guardar(pasta, f"{tipo}{num}_", texto, agora)
+            por_guardar -= 1
         else:
             d = _guardar(pasta / "desconhecidos", "", texto, agora)
+            desconhecido = True
         if d:
             print("Novo boletim:", d)
+    # Um boletim da página que não foi guardado (fora de <pre>, dois no mesmo bloco)
+    if desconhecido or por_guardar:
+        return respondeu, "falta"
+    # Um endereço de reserva pode trazer só o GAMET: não prova que não há SIGMETs
+    return respondeu, "todos" if boletins and certa else "nenhum"
+
+
+# ---------------------------------------------------------------------
+# Sinal de vida (7.8): recolha/<origem>.json, com a hora da última volta em que
+# o IPMA respondeu. Um ficheiro por máquina, para duas recolhas ao mesmo tempo
+# nunca entrarem em conflito. Lido pela app (fetch_sinais_recolha).
+# ---------------------------------------------------------------------
+def gravar_sinal(base, agora, boletins):
+    origem = os.environ.get("RECOLHA_ORIGEM") or (
+        "github" if os.environ.get("GITHUB_ACTIONS") == "true" else "casa")
+    alvo = base / "recolha" / f"{origem}.json"
+    hora = f"{agora:%Y-%m-%dT%H:%MZ}"
+    try:
+        antes = json.loads(alvo.read_text(encoding="utf-8"))
+        sinal = {k: antes.get(k) for k in ("boletins_em", "ultimo_boletim", "falta")}
+    except (OSError, ValueError, AttributeError):
+        sinal = {"boletins_em": None, "ultimo_boletim": None, "falta": False}
+    sinal["em"] = hora
+    if boletins == "falta":
+        # Há um boletim que a app não vai ter: até uma página toda guardada, nada
+        # pode dizer que não há SIGMETs.
+        sinal.update(boletins_em=None, falta=True)
+    elif boletins == "todos":
+        sig = json.loads((base / "indice.json").read_text(encoding="utf-8"))["sigmets"]
+        sinal.update(boletins_em=hora, falta=False, ultimo_boletim=sig[-1]["ficheiro"] if sig else None)
+    alvo.parent.mkdir(parents=True, exist_ok=True)
+    alvo.write_text(json.dumps(sinal, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------------
@@ -189,15 +238,23 @@ def construir_indice(base):
     return True
 
 
+# O que a volta viu na página do IPMA (para o sinal de vida)
+_VISTO = {}
+
+
 def main() -> int:
+    _VISTO.clear()
     try:
         return _recolher()
     finally:
         try:
             if construir_indice(DESTINO.parent):
                 print("Índice actualizado.")
+            # Só depois do índice, e só se tudo correu bem até aqui
+            if _VISTO.get("respondeu"):
+                gravar_sinal(DESTINO.parent, _VISTO["agora"], _VISTO["boletins"])
         except Exception as exc:  # noqa: BLE001
-            print("Falha ao construir o índice:", exc)
+            print("Falha ao construir o índice ou o sinal:", exc)
 
 
 # Código de saída quando NENHUM endereço do IPMA aceitou a ligação. O workflow
@@ -215,7 +272,8 @@ def _recolher() -> int:
     rede = _carregar_rede()
     agora = datetime.now(timezone.utc)
     try:
-        recolher_sigmets(rede, agora)
+        respondeu, boletins = recolher_sigmets(rede, agora)
+        _VISTO.update(agora=agora, respondeu=respondeu, boletins=boletins)
     except Exception as exc:  # noqa: BLE001 — a recolha do GAMET não pode parar por isto
         print("Falha na recolha de SIGMETs:", exc)
     ok, texto = rede.fetch_gamet_ipma()

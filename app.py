@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.7.1"
+APP_VERSION = "7.8"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -303,6 +303,68 @@ def fetch_arquivo_indice() -> tuple:
         return False, "índice com formato inesperado"
     dados.setdefault("sigmets", [])
     return True, dados
+
+
+# (7.8, pedido do Duarte a 1-jan-2027) Sinal de vida da recolha: cada máquina que
+# recolhe grava a hora em recolha/<origem>.json sempre que a página do IPMA
+# responde (scripts/recolher_gamet.py). Um ficheiro por máquina, para as duas
+# nunca entrarem em conflito no git.
+_RECOLHA_ORIGENS = ("casa", "github")
+
+
+def fetch_sinais_recolha() -> list:
+    """Os sinais legíveis ([] se não houver nenhum ou se não se conseguir ler)."""
+    import json
+    out = []
+    for origem in _RECOLHA_ORIGENS:
+        ok, txt = fetch_arquivo(f"recolha/{origem}.json")
+        if not ok:
+            continue
+        try:
+            d = json.loads(txt)
+        except ValueError:
+            continue
+        if isinstance(d, dict):
+            out.append(d)
+    return out
+
+
+def estado_recolha(sinais, ficheiros, agora=None):
+    """
+    Resume os sinais: {"em": última vez que o IPMA respondeu a uma recolha,
+    "boletins_em": última vez que a página trazia boletins LPPC e ficaram todos
+    guardados, ou None}. None se não houver sinal legível.
+
+    `ficheiros`: os SIGMET/AIRMET do índice que a app está a usar. Um sinal que
+    refira um boletim que não está lá (índice mais antigo do que o sinal) não
+    serve para dizer que não há SIGMETs, nem nenhum outro: a app sabe que lhe falta
+    um. O mesmo se um sinal diz que viu um boletim que não ficou guardado ("falta")
+    depois da hora do outro. Horas no futuro são ignoradas.
+    """
+    agora = agora or datetime.now(timezone.utc)
+
+    def hora(v):
+        try:
+            h = datetime.strptime(v, "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            return None
+        return h if h <= agora + timedelta(minutes=5) else None
+
+    em, bol, faltas, desconhecido = [], [], [], False
+    for s in sinais or []:
+        h = hora(s.get("em"))
+        if h is None:
+            continue
+        em.append(h)
+        b, ultimo = hora(s.get("boletins_em")), s.get("ultimo_boletim", "")
+        if s.get("falta"):
+            faltas.append(h)
+        elif ultimo is not None and ultimo not in (ficheiros or ()):
+            desconhecido = True
+        elif b:
+            bol.append(b)
+    bol = [] if desconhecido else [b for b in bol if all(b > f for f in faltas)]
+    return {"em": max(em), "boletins_em": max(bol, default=None)} if em else None
 
 
 _DIA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
@@ -593,6 +655,10 @@ with _c_ctrl:
     @st.cache_data(ttl=300, show_spinner=False)
     def _indice_arquivo():
         return fetch_arquivo_indice()
+
+    @st.cache_data(ttl=300, show_spinner=False)
+    def _sinais_recolha():
+        return fetch_sinais_recolha()
 
     def _boletins_arquivo_recentes(agora):
         """SIGMETs arquivados nas últimas 24 h (incl. expirados) — servem para
@@ -2099,6 +2165,14 @@ def campos_nao_interpretados(text):
     return sem_fenomeno
 
 
+def linhas_sem_intensidade(text):
+    """(7.8) Linhas de TURB/ICE/MTW da Secção I sem intensidade escrita, lidas
+    como severas."""
+    out = []
+    parse_gamet(text, sem_intensidade=out)
+    return out
+
+
 # (6.1) Nomes de campo da Secção I que a máquina de estados conhece (os de
 # _CAMPO_INI_RE). Um "NOME:" que não acabe num destes não abre campo: o texto
 # fica colado ao campo anterior (como continuação, e pode recortá-lo) ou, logo
@@ -2619,7 +2693,12 @@ def _domina(n, v):
 
 def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=False,
                 _areas42=None, _modo475=False, _modo476=False, _cb_solto=True,
-                relevo=None, _mt=True, nao_lidos=None, coords_mais=None, _coord=True):
+                relevo=None, _mt=True, nao_lidos=None, coords_mais=None, _coord=True,
+                sem_intensidade=None, _sem_int=True):
+    # sem_intensidade (7.8): lista que recebe as linhas de TURB/ICE/MTW sem
+    # intensidade escrita, lidas como SEV. _sem_int=False: sem a regra, no AIRMET
+    # sintético (fica MARGINAL + aviso, como na 4.0). As leituras das versões
+    # anteriores também não a aplicam.
     # coords_mais (7.5.1): lista que recebe as subentradas com uma coordenada com
     # algarismos a mais (ver `coordenadas_a_mais`). _coord=False: sem a regra, só
     # no AIRMET sintético, que fica como na 7.5. As leituras das versões
@@ -2647,6 +2726,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
     # e nas leituras das versões anteriores (_modo42/_modo475/_modo476: a
     # garantia e os testes usam-nas como a leitura de antes).
     _cb_solto = _cb_solto and not (_modo42 or _modo475 or _modo476)
+    _sem_int = _sem_int and not (_modo42 or _modo475 or _modo476)
     # Função que procura "LINE" (nada na leitura da 4.7.6)
     _lr = (lambda x: None) if _modo476 else _LINE_RE.search
 
@@ -2907,7 +2987,10 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
 
     def _fechar_sub():
         if (sub is not None and sem_fenomeno is not None and not sub["descartada"]
-                and len(blocks) == sub["n0"]):
+                and (len(blocks) == sub["n0"]
+                     # (7.8) só valores sem intensidade escrita e uma parte por ler
+                     or (sub.get("por_ler") and sub.get("sem_int") and all(
+                         b.layer.endswith(_INT_NAO_ESCRITA) for b in blocks[sub["n0"]:])))):
             txt = " ".join(t for t in sub["linhas"] if t)
             if not _SEM_CONTEUDO_RE.fullmatch(txt):
                 avisos_pend.append((f"{sub['campo']}: {txt}", sub.get("item"),
@@ -3396,6 +3479,22 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             current_ambigua = True
         ambigua = current_ambigua
 
+        # (7.8) TURB/ICE/MTW só com o nível: intensidade não escrita → severa.
+        # Numa subentrada que já trouxe um valor escrito só se a parte tiver
+        # superfície própria ("MAR MOD SFC/FL050 LAN SFC/FL100") e esse valor já
+        # tiver nível: em "… MOD" + "SFC/FL050" a intensidade está escrita.
+        cam_sem_int = ""
+        if _sem_int and state in ("TURB", "ICE", "MTW"):
+            escritos = [b for b in blocks[sub["n0"]:] if not b.layer.endswith(_INT_NAO_ESCRITA)]
+            if not escritos or (superficies and all(b.layer for b in escritos)):
+                cam_sem_int = _camada_sem_intensidade(content)
+            if cam_sem_int:
+                sub["sem_int"] = item_atual["sem_int"] = True
+                if sem_intensidade is not None:
+                    sem_intensidade.append(f"{campo_txt}: {content}")
+            elif not (re.search(r"MOD|SEV|HVY", content) or _so_area(content)):
+                sub["por_ler"] = True       # não cala o aviso da subentrada
+
         # ---- PARSE por estado ----
 
         if state == "VIS":
@@ -3646,9 +3745,10 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             elif "MOD" in content:
                 severity = "MOD"
             else:
-                severity = None
+                severity = "SEV" if cam_sem_int else None
             if severity:
                 blocks.append(MetBlock("MTW", poly, severity, qualifier,
+                                       cam_sem_int or
                                        _camada_cond_gate(layer_m.group(1) if layer_m else "",
                                                          severity, _cond_ok.get("MTW")),
                                        surface=surface, window=window, janela_ambigua=ambigua))
@@ -3664,7 +3764,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             elif "MOD" in content:
                 severity = "MOD"
             else:
-                severity = None
+                severity = "SEV" if cam_sem_int else None
             # Movimento
             mov = ""
             if "STNR" in content:
@@ -3682,7 +3782,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             if severity:
                 extra = " ".join(filter(None, [mov, trend]))
                 blocks.append(MetBlock("TURB", poly, severity, qualifier,
-                                       _camada_cond_gate(layer + (f" {extra}" if extra else ""),
+                                       cam_sem_int or _camada_cond_gate(layer + (f" {extra}" if extra else ""),
                                                          severity, _cond_ok.get("TURB")), surface=surface, window=window, janela_ambigua=ambigua))
 
         elif state == "ICE":
@@ -3696,7 +3796,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             elif "MOD" in content:
                 severity = "MOD"
             else:
-                severity = None
+                severity = "SEV" if cam_sem_int else None
             # Tendência
             trend = ""
             if "INTSF" in content:
@@ -3705,7 +3805,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
                 trend = "WKN"
             if severity:
                 blocks.append(MetBlock("ICE", poly, severity, qualifier,
-                                       _camada_cond_gate(layer + (f" {trend}" if trend else ""),
+                                       cam_sem_int or _camada_cond_gate(layer + (f" {trend}" if trend else ""),
                                                          severity, _cond_ok.get("ICE")),
                                        surface=surface, window=window, janela_ambigua=ambigua))
 
@@ -3727,7 +3827,9 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
         _fim_linha(item_atual["i"])
     for txt, it, area_t in avisos_pend:
         if (not _modo42 and it is not None and it["k"] == 0
-                and any(p["nb"] for p in partes_por_linha[it["i"]][1:])):
+                # (7.8) uma parte seguinte sem intensidade escrita não cala o aviso
+                and any(p["nb"] and not p.get("sem_int")
+                        for p in partes_por_linha[it["i"]][1:])):
             continue    # "EMBD 10/12 ISOL TS": qualifica a parte seguinte
         sem_fenomeno.append(txt)
         if nao_lidos is not None:
@@ -5375,7 +5477,7 @@ def ler_airmet(texto, ref=None):
             # 0/1000FT"). Só no AIRMET — no GAMET podia ser uma janela "06/".
             cont = re.sub(r"(?<![\d/])(\d{1,2})(?=\s*/)", lambda x: x.group(1).zfill(3), cont)
         # (7.1) Sem os cortes por "MT ABV": o AIRMET fica como na 7.0
-        blocos_c, *_ = parse_gamet(f"SECN I {campo}: {' '.join(cont.split())}", _mt=False,
+        blocos_c, *_ = parse_gamet(f"SECN I {campo}: {' '.join(cont.split())}", _mt=False, _sem_int=False,
                                    _coord=False)
         # (7.0, revisor do PR #66) O GO COND. é só para o GAMET e os SIGMETs
         # (decisão do Duarte): um AIRMET com TURB/ICE/MTW SEV fica NO-GO como
@@ -5590,6 +5692,36 @@ def _camada_cond_gate(layer, severity, ok):
     if severity == "SEV" and not ok and inferior_camada(layer) is not None:
         return layer + _POR_CONFIRMAR
     return layer
+
+
+# (7.8, decisão do Duarte a 1-jan-2027) TURB/ICE/MTW com nível e sem intensidade
+# (GAMET real 211500/212100 de 21-dez-2026: "TURB:18/21 N OF N4000 LAN AND COT LCA
+# SFC/FL100"): não se sabe se é moderada ou severa, conta como severa. Até à 7.7.1
+# não gerava fenómeno (GO, só com o aviso "Campo não interpretado"). Só se a linha
+# não tiver mais nada: uma palavra que a app não conhece ("XYZ", "M0D") pode ser a
+# intensidade mal escrita, e fica como estava, com esse aviso.
+# Nunca dá GO COND.: a camada leva a nota e não é só `ABV FLnnn`.
+_INT_NAO_ESCRITA = "(intensidade não escrita)"
+_NIVEL_SEM_INT_RE = re.compile(
+    r"(?<!\S)(?:(?:SFC|FL\d{3})\s*/\s*(?:FL\d{3}|\d{3}|XXX|FLXXX)|SFC/\d{3,5}(?:HFT|FT)"
+    r"|(?:ABV|BLW|TOP)\s+FL\d{3}|FL\d{3})(?![^\s,;.=])")
+_SEM_INT_NEUTRO_RE = re.compile(
+    r"\bMOV\s+[NSEW]{1,3}\s+\d{1,3}\s*KT\b|\b(?:INTSF|WKN|NC|STNR)\b")
+
+
+def _so_area(content):
+    return all(_SO_AREA_TOK_RE.fullmatch(t) or _COORD_MAIS_TOK_RE.fullmatch(t)
+               for t in re.findall(r"[^\s:,;.=]+", content))
+
+
+def _camada_sem_intensidade(content):
+    """A camada de uma linha só com nível (além de área, superfície, LCA, janela,
+    movimento e tendência); "" se não tem nível ou se tem mais alguma coisa."""
+    niveis = _NIVEL_SEM_INT_RE.findall(content)
+    resto = _SEM_INT_NEUTRO_RE.sub(" ", _NIVEL_SEM_INT_RE.sub(" ", content))
+    if not niveis or not _so_area(resto):
+        return ""
+    return " ".join(dict.fromkeys(niveis)) + " " + _INT_NAO_ESCRITA
 
 
 def _varios_niveis(content):
@@ -6535,13 +6667,18 @@ _ANTES_DO_INICIO = timedelta(hours=2)
 # (7.6.3) Até quanto antes do fim do GAMET em vigor se diz que o novo ainda
 # não foi publicado (emissão ~1 h antes do fim; o anterior sai ~45 min antes).
 _RECURSO_PERTO_DO_FIM = timedelta(hours=2)
+# (7.8) Idade máxima do sinal da recolha (de 15 em 15 min): acima disto avisa, e
+# a faixa deixa de poder dizer "NIL" com base no arquivo.
+_RECOLHA_MAX = timedelta(minutes=45)
 
 
 def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                    boletins_fonte="", indice=None, entrada=None, agora=None,
-                   boletins_arquivo=None, ipma_consultado=True):
+                   boletins_arquivo=None, ipma_consultado=True, recolha=None):
     """ipma_consultado=False (7.6.5): GAMET do arquivo aberto sem se ter tentado
-    o IPMA — sem o aviso de que o IPMA falhou."""
+    o IPMA — sem o aviso de que o IPMA falhou.
+    recolha (7.8): estado_recolha(...) ou None; só conta com o GAMET do arquivo
+    e sem a página do IPMA vista nesta sessão."""
     agora = agora or datetime.now(timezone.utc)
     entrada = entrada or {}
     r = {"texto": texto, "avisos": [], "validity_label": "",
@@ -6581,10 +6718,10 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
                                 "VALIDADE**: os dados podem estar desactualizados."))
 
     sem_area, alargadas, sem_fenomeno, relevo, nao_lidos = [], [], [], [], []
-    coords_mais = []
+    coords_mais, sem_int = [], []
     blocks, fz, qnh, wind = parse_gamet(texto, sem_area, alargadas, sem_fenomeno,
                                         relevo=relevo, nao_lidos=nao_lidos,
-                                        coords_mais=coords_mais)
+                                        coords_mais=coords_mais, sem_intensidade=sem_int)
     has_sigmet, sigmet_text = extract_sigmet_applicable(texto)
     # Falhar em voz alta (3.9, pedido do Duarte a 21-out-2026): subentrada da
     # Secção I com conteúdo que não gerou nenhum fenómeno — quase sempre uma
@@ -6593,6 +6730,10 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
     # decisão.
     # (7.5) Na área desse texto o resto do período e a linha do tempo da zona
     # não ficam mais brandos do que o pior caso (`blocos_nao_lidos`).
+    for s in sem_int:
+        av.append(("aviso", f"⚠️ **Intensidade não escrita** — «`{s.replace('`', '')}`»: o "
+                            "GAMET não diz se é moderada (MOD) ou severa (SEV). Por "
+                            "precaução, entra na decisão como **severa**. Lê o GAMET original."))
     for s in sem_fenomeno:
         av.append(("aviso", f"⚠️ **Campo não interpretado** — «`{s.replace('`', '')}`»: a "
                             "app não conseguiu ler este texto e ele **NÃO entra na "
@@ -6660,6 +6801,20 @@ def analisar_gamet(texto, fonte="manual", boletins=None, boletins_at=None,
         # (7.6.4, decisão do Duarte a 25-dez-2026) No recurso ao arquivo só é
         # "verificado" se a página do IPMA foi vista (boletins_at): o arquivo
         # pode estar parado e não ter um SIGMET emitido depois do GAMET.
+        # (7.8) Ou se a recolha viu a página há pouco e os boletins dela estão
+        # no índice que a app leu.
+        if fonte == "arquivo_recurso" and boletins_at is None and recolha:
+            if recolha["boletins_em"] and agora - recolha["boletins_em"] <= _RECOLHA_MAX:
+                boletins_at = recolha["boletins_em"]
+            idade = max(0, int((agora - recolha["em"]).total_seconds() // 60))
+            ha = f"{idade // 60}h{idade % 60:02d}m" if idade >= 60 else f"{idade} min"
+            if agora - recolha["em"] > _RECOLHA_MAX:
+                av.append(("aviso", f"📡 **Recolha do IPMA parada há {ha}** — a última foi a "
+                                    f"{recolha['em']:%d/%m às %H:%MZ}. Pode faltar um SIGMET, um "
+                                    "AIRMET ou uma emenda ao GAMET emitidos depois disso. "
+                                    "Recarrega do IPMA ou confirma no Self-Briefing."))
+            else:
+                av.append(("ok", f"📡 Última recolha do IPMA há {ha} ({recolha['em']:%H:%MZ})."))
         verificado = fonte == "ipma" or boletins_at is not None
         onde = ("em vigor no IPMA" if fonte == "ipma"
                 else f"em vigor ({boletins_fonte or 'arquivo'})")
@@ -8312,7 +8467,8 @@ def aviso_visivel(tipo, md):
     (7.7) E a "Possível gralha no boletim do IPMA": a app pode ter lido mal."""
     return (tipo == "erro" or "FORA DO PERÍODO" in md or "GAMET DO ARQUIVO" in md
             or "Ainda não está em vigor" in md or _FRASE_MT_76 in md
-            or "**Possível gralha no boletim do IPMA**" in md)
+            or "**Possível gralha no boletim do IPMA**" in md
+            or "**Recolha do IPMA parada" in md)      # (7.8)
 
 # -------------------------------------------------
 # EXECUÇÃO
@@ -8321,8 +8477,12 @@ def aviso_visivel(tipo, md):
 # Recurso ao arquivo quando o IPMA não tem GAMET (pedido no carregamento,
 # mas só aqui o motor — parse_validity — já está definido).
 if st.session_state.pop("_tentar_recurso", False):
-    _txt_r, _info_r, _bol_arq = gamet_de_recurso(fetch_arquivo_indice, fetch_arquivo)
+    _idx_r = fetch_arquivo_indice()
+    _txt_r, _info_r, _bol_arq = gamet_de_recurso(lambda: _idx_r, fetch_arquivo)
     if _txt_r:
+        # (7.8) Os boletins que esta sessão conhece, para os comparar com o sinal
+        st.session_state["_recolha_ficheiros"] = [
+            e.get("ficheiro") for e in _idx_r[1]["sigmets"]]
         st.session_state["gamet_loaded"] = _txt_r
         st.session_state["gamet_loaded_at"] = (
             datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%MZ") + " (arquivo)")
@@ -8374,6 +8534,9 @@ if st.session_state.get("_active_gamet_text"):
         agora=_agora,
         boletins_arquivo=_boletins_arquivo_recentes(_agora) if _carregado else None,
         ipma_consultado=st.session_state.get("_ipma_consultado", False),
+        recolha=(estado_recolha(_sinais_recolha(), st.session_state.get("_recolha_ficheiros"), _agora)
+                 if _carregado and st.session_state.get("gamet_fonte") == "arquivo_recurso"
+                 else None),
     )
     validity_label, start_dt = _r["validity_label"], _r["ini"]
     dynamic_regions = _r["regioes"]
@@ -8577,6 +8740,7 @@ A decisão é o **pior caso de todo o período** do GAMET. As janelas horárias 
 - CB ISOL → MARGINAL · CB EMBD / OCNL / FRQ / sem qualificador → NO-GO
 - TURB ou ICE SEV/HVY → NO-GO; com limite inferior escrito a partir do FL100 (ABV FL100, FL120/FL150) → GO COND. abaixo de 1000 ft desse limite (MOD é só informativo)
 - MTW (onda de montanha) SEV → NO-GO · MOD → MARGINAL
+- TURB, ICE ou MTW sem intensidade escrita (nem MOD nem SEV) → NO-GO, como se fosse SEV, com um aviso
 - SFC WSPD / SFC WIND ≥ 30 kt → NO-GO
 - SIGWX: SQL, FZRA, FZDZ, DS, SS, GR, FC → NO-GO
 - MT OBSC, VA → NO-GO

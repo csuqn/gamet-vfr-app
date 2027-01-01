@@ -67,6 +67,9 @@ CASOS = {
     "TURB ou ICE `MOD`": [e for t in ("TURB", "ICE") for c in ("", "SFC/FL070", "ABV FL100")
                           for e in _ev(t, ["MOD"], "", c)],
     "MTW `MOD`": [e for c in ("", "SFC/FL070", "ABV FL100") for e in _ev("MTW", ["MOD"], "", c)],
+    "TURB, ICE ou MTW sem intensidade escrita, só com o nível":
+        [e for t in ("TURB", "ICE", "MTW") for c in ("SFC/FL070", "ABV FL120")
+         for e in _ev(t, ["SEV"], "", f"{c} (intensidade não escrita)")],
     "Vento à superfície ≥ 30 kt": _ev("WSPD", [30, 31, 60]),
     "SIGWX `SQL`, `FZRA`, `FZDZ`, `DS`, `SS`, `FC`, `TC` ou `GR`":
         _ev("WX", ["SQL", "FZRA", "FZDZ", "DS", "SS", "FC", "TC", "GR"]),

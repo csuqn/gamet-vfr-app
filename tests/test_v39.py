@@ -95,9 +95,9 @@ def test_aviso_sem_backticks_partidos_e_escapado(eng):
     ("SECN I SIG CLD: BKN 004/010XYZ AGL", "SIG CLD: BKN 004/010XYZ AGL"),
     ("SECN I SFC VIS: N OF N4000 LCA 1200 BR".replace("1200", "12OO"),
      "SFC VIS: N OF N4000 LCA 12OO BR"),
-    ("SECN I ICE: LCA ABV FL090", "ICE: LCA ABV FL090"),
+    ("SECN I ICE: LCA XYZ ABV FL090", "ICE: LCA XYZ ABV FL090"),   # sem "XYZ" é SEV (7.8)
     ("SECN I SFC WSPD: N OF N4000 35 KNOTS", "SFC WSPD: N OF N4000 35 KNOTS"),
-    ("SECN I MTW: N OF N4000 FL080", "MTW: N OF N4000 FL080"),
+    ("SECN I MTW: N OF N4000 M0D FL080", "MTW: N OF N4000 M0D FL080"),
 ])
 def test_campo_totalmente_ilegivel(eng, corpo, esperado):
     g = build_gamet(corpo)
