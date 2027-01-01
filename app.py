@@ -3489,7 +3489,7 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
             if not escritos or (superficies and all(b.layer for b in escritos)):
                 cam_sem_int = _camada_sem_intensidade(content)
             if cam_sem_int:
-                sub["sem_int"] = True
+                sub["sem_int"] = item_atual["sem_int"] = True
                 if sem_intensidade is not None:
                     sem_intensidade.append(f"{campo_txt}: {content}")
             elif not (re.search(r"MOD|SEV|HVY", content) or _so_area(content)):
@@ -3827,7 +3827,9 @@ def parse_gamet(text, sem_area=None, alargadas=None, sem_fenomeno=None, _modo42=
         _fim_linha(item_atual["i"])
     for txt, it, area_t in avisos_pend:
         if (not _modo42 and it is not None and it["k"] == 0
-                and any(p["nb"] for p in partes_por_linha[it["i"]][1:])):
+                # (7.8) uma parte seguinte sem intensidade escrita não cala o aviso
+                and any(p["nb"] and not p.get("sem_int")
+                        for p in partes_por_linha[it["i"]][1:])):
             continue    # "EMBD 10/12 ISOL TS": qualifica a parte seguinte
         sem_fenomeno.append(txt)
         if nao_lidos is not None:

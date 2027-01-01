@@ -114,6 +114,32 @@ def test_parte_por_ler_continua_a_avisar(eng, txt):
     assert r["areas_nao_lidas"] and any("Campo não interpretado" in md for _, md in r["avisos"])
 
 
+@pytest.mark.parametrize("txt", [
+    "TURB:15/17 LAN M0D SFC/FL100 MAR SFC/FL050",                    # por ler no início
+    "TURB:15/17 MAR SFC/FL050 LAN M0D SFC/FL100",                    # no fim
+    "TURB:15/17 MAR SFC/FL050 LAN M0D SFC/FL100 COT SFC/FL050",      # no meio
+    "TURB:15/17 LAN M0D SFC/FL100 16/17 SFC/FL050",                  # cortada por janela
+    "MTW:LAN XYZ SFC/FL050 MAR SFC/FL100",
+])
+def test_parte_por_ler_em_qualquer_posicao(eng, monkeypatch, txt):
+    """(revisor do PR #97) O texto por ler mantém o aviso e a protecção da 7.5:
+    o resto do período não fica mais brando do que na 7.7.1."""
+    g = build_gamet("SECN I SFC VIS:15/17 0800M FG " + txt, validity="211500/212100")
+    agora = datetime(2026, 12, 21, 18, 30, tzinfo=timezone.utc)
+
+    def ver():
+        r = eng.analisar_gamet(g, agora=agora)
+        p = {n: eng.resto_par(r, ponto=xy) for n, xy in eng.AERODROMES.items()}
+        return r, {n: GRAV[x[1]] if x else None for n, x in p.items()}, _pontos(eng, r)
+    r, resto, _ = ver()
+    assert any("Campo não interpretado" in md for _, md in r["avisos"]) and r["areas_nao_lidas"]
+    _sem_regra(eng, monkeypatch)
+    _, antes, dec = ver()
+    for n in resto:
+        a = antes[n] if antes[n] is not None else GRAV[dec[n]]
+        assert resto[n] is None or resto[n] >= a, n
+
+
 def test_airmet_fica_como_estava(eng):
     for corpo in ("TURB FCST N OF N4000 SFC/FL050", "MTW FCST N OF N4000 ABV FL050"):
         la = eng.ler_airmet(f"LPPC AIRMET 1 VALID 211500/211900 LPPT- LPPC LISBOA FIR {corpo} STNR NC=")
