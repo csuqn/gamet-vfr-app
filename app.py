@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 # CONFIG
 # -------------------------------------------------
 
-APP_VERSION = "7.8.2"
+APP_VERSION = "7.9"
 
 st.set_page_config(page_title="LPPC GAMET – VFR", page_icon="✈️", layout="wide")
 
@@ -5951,9 +5951,11 @@ def decision(events):
 # PDF EXPORT — v14
 # -------------------------------------------------
 
-def _pdf_briefing_page(pdf, regions, gamet_text, validity_label, wind=None, blocos=None):
+def _pdf_briefing_page(pdf, regions, gamet_text, validity_label, wind=None, blocos=None, zonas=None):
     """Página 1 — veredicto, mapa com as zonas numeradas e quadro por fenómeno."""
-    ordem = zonas_ordem(regions)
+    ordem = zonas["ordem"] if zonas else zonas_ordem(regions)
+    rotulos = zonas["rotulos"] if zonas else [str(z) for z in range(1, len(ordem) + 1)]
+    partes = {i for g in zonas["grupos"] if len(g) > 1 for i in g} if zonas else set()
     fig = plt.figure(figsize=(8.27, 11.69))  # A4
     fig.patch.set_facecolor("white")
     fig.text(0.5, 0.975, "LPPC GAMET – Briefing VFR", ha="center", va="top",
@@ -5983,20 +5985,28 @@ def _pdf_briefing_page(pdf, regions, gamet_text, validity_label, wind=None, bloc
     axm = fig.add_axes([0.06, 0.46, 0.88, 0.40])
     for z, i in enumerate(ordem, 1):
         reg = regions[i]
-        poly = reg["polygon"]
+        poly = zonas["poligono"][i] if zonas else reg["polygon"]
         cor = _PDF_COR.get(reg["decision"], "grey")
         geoms = [g for g in (poly.geoms if isinstance(poly, MultiPolygon) else [poly])
                  if not g.is_empty and hasattr(g, "exterior") and g.exterior is not None]
         for g in geoms:
             x, y = g.exterior.xy
             axm.fill(x, y, alpha=0.35, color=cor)
-            axm.plot(x, y, color=cor, linewidth=1.0)
+            if i in partes:
+                axm.plot(x, y, color="#333", linewidth=0.5, linestyle=(0, (4, 4)))
+            else:
+                axm.plot(x, y, color=cor, linewidth=1.0)
         if geoms:
             p = max(geoms, key=lambda g: g.area).representative_point()
-            axm.text(p.x, p.y, str(z), ha="center", va="center", fontsize=9,
+            axm.text(p.x, p.y, rotulos[z - 1], ha="center", va="center", fontsize=9,
                      fontweight="bold", color="white",
                      bbox=dict(boxstyle="circle,pad=0.3", facecolor="#1f2a36",
                                edgecolor="white", linewidth=1))
+    for g in (zonas["grupos"] if zonas else []):
+        if len(g) > 1:
+            for forma in _geoms_zona(None, contorno_grupo(zonas, g)):
+                axm.plot(*forma.exterior.xy, linewidth=1.2,
+                         color=_PDF_COR.get(regions[g[0]]["decision"], "grey"))
     terra = LAND_POLYGON
     for g in (terra.geoms if isinstance(terra, MultiPolygon) else [terra]):
         x, y = g.exterior.xy
@@ -6028,7 +6038,7 @@ def _pdf_briefing_page(pdf, regions, gamet_text, validity_label, wind=None, bloc
         larg = (1 - larg_rot) / n
         texto = [[rot] + [(c["valor"] + (" *" if c["parcial"] else "")) if c else "—"
                           for c in cels] for rot, cels in linhas]
-        cab = ["Fenómeno"] + [f"Zona {z}" for z in range(1, n + 1)]
+        cab = ["Fenómeno"] + [f"Zona {z}" for z in rotulos]
         alt = min(0.07, 0.86 / (len(linhas) + 1))
         tbl = axq.table(cellText=texto, colLabels=cab, loc="upper left", cellLoc="center",
                         colWidths=[larg_rot] + [larg] * n,
@@ -6080,11 +6090,12 @@ _PDF_COR = {"GO": "#2ecc71", GO_COND: "#3b82f6", "MARGINAL": "#e67e22", "NO-GO":
 _PDF_TXT = {"NO-GO": "#c0392b", "MARGINAL": "#b9770e", GO_COND: "#1d4ed8", "INFO": "#5d6d7e"}
 
 
-def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None, nao_lidos=(), periodo=None):
+def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None, nao_lidos=(), periodo=None,
+                    zonas=None, notas_mar=None):
     """Página 2 (e seguintes, se não couber) — cada zona por extenso e o texto
     original do GAMET."""
     import textwrap
-    ordem = zonas_ordem(regions)
+    ordem = zonas["ordem"] if zonas else zonas_ordem(regions)
     # (7.6.1) Início e instante de `periodo`: os mesmos do «Resto do período»
     inicio, instante = ((periodo[0], periodo[2]) if periodo and periodo[0]
                         else (parse_validity(gamet_text)[0], None))
@@ -6112,8 +6123,9 @@ def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None, nao_lidos=(), periodo
     linha("Zonas — de norte para sul", dy=0.035, fontsize=13, fontweight="bold")
     for z, i in enumerate(ordem, 1):
         reg = regions[i]
-        pct = 100 * reg["polygon"].area / FIR_POLYGON.area
-        linha(f"Zona {z} — {reg['decision']}   ({pct:.0f}% da FIR)", dy=0.024,
+        poly = zonas["poligono"][i] if zonas else reg["polygon"]
+        pct = 100 * poly.area / FIR_POLYGON.area
+        linha(f"Zona {zonas['rotulos'][z - 1] if zonas else z} — {reg['decision']}   ({pct:.0f}% da FIR)", dy=0.024,
               fontsize=11, fontweight="bold", color=_PDF_COR.get(reg["decision"], "#333"))
         ib = info_base(reg, blocos)
         motivos = [_com_info_sigmet(_com_info_base(classificar_motivo(m), ib), blocos) for m in reg.get("reasons") or []]
@@ -6137,7 +6149,8 @@ def _pdf_zonas_page(pdf, regions, gamet_text, blocos=None, nao_lidos=(), periodo
         for j, t, e in _lin:
             for k, parte in enumerate(textwrap.wrap(f"{j}  {t}" + (f"  ({e})" if e else ""), 105)):
                 linha("  " + parte, x=0.07, fontsize=7.5, color="#666", style="italic")
-        for o in _onde + ([_pior] if _pior and _lin else []):
+        _mar = (notas_mar or {}).get(i)
+        for o in _onde + ([_mar] if _mar else []) + ([_pior] if _pior and _lin else []):
             for parte in textwrap.wrap(o, 105):
                 linha("  " + parte, x=0.07, fontsize=7.5, color="#666", style="italic")
         pontos = _pontos_da_regiao(regions, reg)
@@ -6183,15 +6196,16 @@ def _pdf_secn2_page(pdf, fzlvl_min, qnh_min):
 
 
 def generate_pdf(regions, gamet_text, fzlvl_min, qnh_min, validity_label, wind=None,
-                 blocos=None, nao_lidos=(), periodo=None) -> bytes:
+                 blocos=None, nao_lidos=(), periodo=None, zonas=None, notas_mar=None) -> bytes:
     """Gera um PDF completo (veredicto + mapa + quadro; zonas e texto; secção
     II) e devolve os bytes. `wind` (5.1, opcional): vento a 1000 ft no quadro.
     `nao_lidos` e `periodo` (7.6.1): r["blocos_nao_lidos"] e (início, fim, agora),
-    para a tabela de alcance (`tabela_alcance`)."""
+    para a tabela de alcance (`tabela_alcance`). `zonas` e `notas_mar` (7.9):
+    `zonas_mapa(r)` e {índice: nota_faixa_mar}; sem eles, uma zona por região."""
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
-        _pdf_briefing_page(pdf, regions, gamet_text, validity_label, wind, blocos)
-        _pdf_zonas_page(pdf, regions, gamet_text, blocos, nao_lidos, periodo)
+        _pdf_briefing_page(pdf, regions, gamet_text, validity_label, wind, blocos, zonas)
+        _pdf_zonas_page(pdf, regions, gamet_text, blocos, nao_lidos, periodo, zonas, notas_mar)
         if fzlvl_min or qnh_min:
             _pdf_secn2_page(pdf, fzlvl_min, qnh_min)
         # Metadados
@@ -7224,6 +7238,155 @@ def zonas_ordem(regions):
     return sorted(range(len(regions)), key=chave)
 
 
+# (7.9, pedido do Duarte a 2-jan-2027: "para um país como Portugal, são muitas
+# zonas") Zonas vizinhas com a mesma decisão durante todo o período são uma só
+# mancha no mapa, com as partes 1A, 1B… (os motivos mudam de uma para a outra).
+# Só apresentação: as regiões, as decisões e os motivos do motor não mudam.
+_ZONA_TOQUE_GRAUS = 0.05     # fronteira comum mínima (~5 km) para juntar
+_FAIXA_TERRA_MAX = 0.01      # fracção em terra até à qual uma zona é "só mar"
+
+
+def _letra_parte(k):
+    """0 → A, 25 → Z, 26 → AA."""
+    txt = ""
+    k += 1
+    while k:
+        k, resto = divmod(k - 1, 26)
+        txt = chr(65 + resto) + txt
+    return txt
+
+
+def _tocam_se(a, b, minimo=_ZONA_TOQUE_GRAUS, eps=1e-3):
+    """As duas áreas têm uma fronteira comum de pelo menos `minimo` graus."""
+    return a.buffer(eps).intersection(b.buffer(eps)).area > 2 * eps * minimo
+
+
+def _motivos_plenos(region):
+    return {m for m in region.get("reasons") or [] if not m.startswith(_MOTIVO_PARCIAL)}
+
+
+def _motivos_sem_prefixo(region):
+    return {m[len(_MOTIVO_PARCIAL):] if m.startswith(_MOTIVO_PARCIAL) else m
+            for m in region.get("reasons") or []}
+
+
+def _pedacos_da_faixa(faixa, vizinhas, serve):
+    """{índice: geometria} — a faixa de mar repartida pelas zonas `vizinhas`
+    ({índice: polígono}): cortada pelos limites delas e cada pedaço dado à mais
+    próxima das que `serve(índice, pedaço)` aceita. Um pedaço sem nenhuma → None
+    (a faixa não se junta)."""
+    x0, y0, x1, y1 = faixa.bounds
+    xs, ys = {x0, x1}, {y0, y1}
+    for g in vizinhas.values():
+        a, b, c, d = g.bounds
+        xs |= {v for v in (a, c) if x0 < v < x1}
+        ys |= {v for v in (b, d) if y0 < v < y1}
+    xs, ys = sorted(xs), sorted(ys)
+    saida = defaultdict(list)
+    for xa, xb in zip(xs, xs[1:]):
+        for ya, yb in zip(ys, ys[1:]):
+            ped = _clean_poly(faixa.intersection(box(xa, ya, xb, yb)))
+            for g in (ped.geoms if isinstance(ped, MultiPolygon) else [ped]):
+                if g.is_empty or g.area <= 1e-9:
+                    continue
+                c = g.centroid
+                aceites = [i for i in vizinhas if serve(i, g)]
+                if not aceites:
+                    return None
+                saida[min(aceites, key=lambda i: (round(vizinhas[i].distance(c), 6), i))].append(g)
+    return {i: _clean_poly(unary_union(gs)) for i, gs in saida.items()}
+
+
+def zonas_mapa(r):
+    """(7.9) Como as regiões de analisar_gamet se mostram: {"ordem": [índices],
+    "rotulos": ["1A", "1B", "2"…] (a par da ordem), "grupos": [[índices]…],
+    "poligono": {índice: área a desenhar}, "faixas": {índice: [índices das
+    faixas de mar que mostra]}}. Duas zonas ficam no mesmo grupo se se tocam e
+    têm a mesma decisão em todos os troços do período. Uma zona só de mar e sem
+    aeródromos junta-se às vizinhas do grupo (deixa de ter número) só se tudo o
+    que lá conta também contar na vizinha que a recebe; senão é uma parte como
+    as outras. Calculado uma vez por análise (guardado em `r`)."""
+    if "_zonas_mapa" in r:
+        return r["_zonas_mapa"]
+    regs = r.get("regioes") or []
+    pol = [g["polygon"] for g in regs]
+    igual = [(g["decision"], tuple(linha_da_regiao(r, i) or ())) for i, g in enumerate(regs)]
+    mar = [i for i, g in enumerate(regs)
+           if pol[i].intersection(LAND_POLYGON).area <= _FAIXA_TERRA_MAX * pol[i].area
+           and not _pontos_da_regiao(regs, g)]
+    blocos = list(r.get("blocos") or []) + list(r.get("blocos_nao_lidos") or [])
+
+    def conta(b, g, fraccao):
+        return b.polygon.intersection(g).area > fraccao * g.area
+
+    poligono, faixas, absorvidas = dict(enumerate(pol)), {}, set()
+    for k in mar:
+        viz = {i: pol[i] for i in range(len(regs))
+               if i not in mar and igual[i] == igual[k] and _tocam_se(pol[i], pol[k])}
+        if not viz:
+            continue
+        plenos = _motivos_plenos(regs[k])
+        ped = _pedacos_da_faixa(pol[k], viz, lambda i, g: (
+            plenos <= _motivos_plenos(regs[i])
+            and all(conta(b, pol[i], 0.5) for b in blocos if conta(b, g, 0.02))))
+        if not ped or not _motivos_sem_prefixo(regs[k]) <= set().union(
+                *(_motivos_sem_prefixo(regs[i]) for i in ped)):
+            continue
+        absorvidas.add(k)
+        for i, g in ped.items():
+            poligono[i] = _clean_poly(unary_union([poligono[i], g.buffer(1e-6)]))
+            faixas.setdefault(i, []).append(k)
+
+    por_ver = [i for i in zonas_ordem(regs) if i not in absorvidas]
+    poligono = {i: poligono[i] for i in por_ver}
+    grupos = []
+    while por_ver:
+        grupo, fila = [], [por_ver.pop(0)]
+        while fila:
+            i = fila.pop()
+            grupo.append(i)
+            perto = [j for j in por_ver if igual[j] == igual[i]
+                     and _tocam_se(poligono[i], poligono[j])]
+            fila += perto
+            por_ver = [j for j in por_ver if j not in perto]
+        grupos.append(grupo)
+    posicao = {i: k for k, i in enumerate(zonas_ordem(regs))}
+    grupos = [sorted(g, key=posicao.get) for g in grupos]
+
+    def norte(g):
+        c = unary_union([poligono[i] for i in g]).centroid
+        return (-round(c.y, 6), round(c.x, 6), g[0])
+    grupos.sort(key=norte)
+    ordem, rotulos = [], []
+    for n, g in enumerate(grupos, 1):
+        for k, i in enumerate(g):
+            ordem.append(i)
+            rotulos.append(f"{n}{_letra_parte(k)}" if len(g) > 1 else str(n))
+    r["_zonas_mapa"] = {"ordem": ordem, "rotulos": rotulos, "grupos": grupos,
+                        "poligono": poligono, "faixas": faixas}
+    return r["_zonas_mapa"]
+
+
+def nota_faixa_mar(r, i):
+    """(7.9) Frase do painel quando a zona `i` mostra também uma faixa de mar
+    sem aeródromos: o que conta na zona mas não está previsto lá."""
+    regs = r.get("regioes") or []
+    ks = zonas_mapa(r)["faixas"].get(i)
+    if not ks:
+        return ""
+    la = set().union(*(_motivos_sem_prefixo(regs[k]) for k in ks))
+    nomes = []
+    for m in regs[i].get("reasons") or []:
+        if m not in la and not m.startswith(_MOTIVO_PARCIAL):
+            nome = _QUADRO_ROTULO.get(classificar_motivo(m)["linha"], "Outros").lower()
+            if nome not in nomes:
+                nomes.append(nome)
+    txt = ("Inclui a faixa de mar ao largo, sem aeródromos e com a mesma decisão "
+           f"({regs[i]['decision']})")
+    return txt + (f"; lá não está prevista esta condição: {_juntar(nomes)}." if len(nomes) == 1
+                  else f"; lá não estão previstas: {_juntar(nomes)}." if nomes else ".")
+
+
 def classificar_motivo(motivo):
     """(5.1) Lê um motivo escrito por decision() e devolve a linha do quadro,
     o nível que esse motivo causa e o valor curto para a célula:
@@ -7776,9 +7939,10 @@ _QUADRO_COR = {"NO-GO": ("#FF8A80", 600), "MARGINAL": ("#F5CF6B", 600),
                "INFO": ("#AAB4BE", 400)}
 
 
-def html_quadro(regions, ordem=None, sel=None, wind=None, blocos=None):
+def html_quadro(regions, ordem=None, sel=None, wind=None, blocos=None, rotulos=None):
     """(5.1) Quadro por fenómeno em HTML. `sel` = número da zona escolhida
-    (1…n), realçada. Com scroll horizontal se houver muitas zonas."""
+    (1…n), realçada. Com scroll horizontal se houver muitas zonas.
+    `rotulos` (7.9): nomes das zonas a par de `ordem` ("1A", "1B", "2"…)."""
     linhas, ordem = quadro_zonas(regions, ordem, wind, blocos)
     if not linhas:
         return ('<div class="gv-quadro-vazio">Sem fenómenos significativos neste '
@@ -7791,7 +7955,7 @@ def html_quadro(regions, ordem=None, sel=None, wind=None, blocos=None):
         cor = _DEC_FUNDO.get(dec, ("#15202A", "#22303C", "#E6EDF3"))
         realce = " gv-qsel" if sel == z else ""
         cab.append(f'<span class="gv-qh gv-qz{realce}" style="color:{cor[2]};'
-                   f'border-bottom:3px solid {_DEC_BARRA.get(dec, "#888")}">ZONA {z}</span>')
+                   f'border-bottom:3px solid {_DEC_BARRA.get(dec, "#888")}">ZONA {_e(rotulos[z - 1] if rotulos else z)}</span>')
     corpo = []
     parcial = False
     for rot, cels in linhas:
@@ -8189,7 +8353,7 @@ def html_linha_tempo(tro, agora=None):
 
 
 def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=None,
-              nao_lidos=()):
+              nao_lidos=(), nota_mar=""):
     """(5.1) Painel da zona escolhida. (7.4, proposta B do Duarte) Em cima, a
     decisão de agora até ao fim da validade, em grande; por baixo, a linha do
     tempo (`tempo` = {"tro": linha_da_regiao, "agora", "fim", "activo"});
@@ -8260,7 +8424,8 @@ def html_zona(n, region, pct, regions, notas=(), resto=None, blocos=None, tempo=
         corpo += (f'<div class="gv-ztit gv-ztit-p">JÁ PASSOU ({_e(_juntar(list(dict.fromkeys(passou_j))))})</div>'
                   f'<div class="gv-zpassou">{"".join(passou_l)}</div>')
     _, onde, _ = tabela_alcance(region, notas, blocos)     # só o "onde": sem estados
-    corpo += "".join(f'<p class="gv-onde">{_e(o)}</p>' for o in onde)
+    corpo += "".join(f'<p class="gv-onde">{_e(o)}</p>'
+                     for o in onde + ([nota_mar] if nota_mar else []))
     lista = (f'<details class="gv-pts"><summary>Ver os {len(pontos)} aeródromos e pistas</summary>'
              f'<p>{_e(", ".join(pontos))}</p></details>' if pontos
              else '<p class="gv-k" style="margin:6px 0 0">SEM AERÓDROMOS NESTA ZONA</p>')
@@ -8290,31 +8455,36 @@ def _aneis_folium(g):
     return [ext] + [[[la, lo] for lo, la in r.coords] for r in g.interiors]
 
 
-_ZONA_CLIQUE_RE = re.compile(r"^\s*Zona (\d+):")
+_ZONA_CLIQUE_RE = re.compile(r"^\s*Zona (\d+[A-Z]*):")
 
 
-def zona_do_clique(tooltip, n_zonas):
+def zona_do_clique(tooltip, n_zonas, rotulos=None):
     """(5.1.3, pedido do Duarte a 19-nov-2026) Número da zona tocada no mapa,
     a partir do tooltip do objecto clicado ("Zona 3: GO" — polígono ou número
-    da zona). Outro objecto (aeródromo, nada) ou número fora de 1..n → None."""
+    da zona). Outro objecto (aeródromo, nada) ou número fora de 1..n → None. Com
+    `rotulos` (7.9) lê "Zona 1B: …" e devolve a posição (1…n) desse rótulo."""
     m = _ZONA_CLIQUE_RE.match(tooltip or "") if isinstance(tooltip, str) else None
     if not m:
+        return None
+    if rotulos:
+        return rotulos.index(m.group(1)) + 1 if m.group(1) in rotulos else None
+    if not m.group(1).isdigit():
         return None
     z = int(m.group(1))
     return z if 1 <= z <= n_zonas else None
 
 
-def mapa_zonas_html(regions, ordem, sel, aerodromo=None, mudam=None):
+def mapa_zonas_html(regions, ordem, sel, aerodromo=None, mudam=None, zonas=None):
     """(5.1/5.1.1) Página HTML do mapa Folium (`mapa_zonas`). Devolve a página
     completa (get_root().render()), com o mapa a 100% da altura do iframe — o
     _repr_html_ dos notebooks dá altura = 60% da largura e no telemóvel sobrava
     um grande espaço vazio por baixo do mapa (captura do Duarte, 18-nov-2026).
     Desde a 5.1.3 só se usa sem o streamlit-folium."""
-    return mapa_zonas(regions, ordem, sel, aerodromo, mudam).get_root().render()
+    return mapa_zonas(regions, ordem, sel, aerodromo, mudam, zonas).get_root().render()
 
 
-def _geoms_zona(region):
-    poly = region["polygon"]
+def _geoms_zona(region, poly=None):
+    poly = region["polygon"] if poly is None else poly
     return [g for g in (poly.geoms if isinstance(poly, MultiPolygon) else [poly])
             if not g.is_empty and hasattr(g, "exterior") and g.exterior is not None]
 
@@ -8328,7 +8498,8 @@ def _icone_zona(z, escolhida, muda=False):
                if muda else "")
     return folium.DivIcon(
         icon_size=(28, 28), icon_anchor=(14, 14),
-        html=('<div style="position:relative;width:26px;height:26px;border-radius:13px;'
+        html=(f'<div style="position:relative;width:{26 if len(str(z)) < 2 else 30}px;'
+              'height:26px;border-radius:13px;'
               'background:#0E151C;border:2px solid '
               f'{"#FFFFFF" if escolhida else "#C9D3DC"};color:#E6EDF3;'
               'font:600 13px IBM Plex Mono,monospace;display:flex;'
@@ -8356,13 +8527,22 @@ def zonas_que_mudam(r, agora=None):
     return saida
 
 
-def mapa_zonas(regions, ordem, sel, aerodromo=None, mudam=None):
+def contorno_grupo(zonas, grupo):
+    """(7.9) Área de um grupo de zonas, sem as fronteiras entre as partes. As
+    partes são alargadas ~10 m para se colarem (não se desfaz: um buffer
+    negativo tão pequeno chegou a devolver uma área vazia)."""
+    return _clean_poly(unary_union([zonas["poligono"][i].buffer(1e-4) for i in grupo]))
+
+
+def mapa_zonas(regions, ordem, sel, aerodromo=None, mudam=None, zonas=None):
     """(5.1) Mapa Folium: zonas coloridas pela decisão e numeradas, os 52
     pontos e o aeródromo preferido realçado; com `sel`, a camada da zona
     escolhida (`camada_zona`) por cima. Cada zona e o seu número têm o tooltip
     "Zona n: DECISÃO", que é o que `zona_do_clique` lê (5.1.3). Sem `sel` o
     mapa não depende da zona escolhida (5.1.4: no Streamlit fica igual entre
-    toques e não é montado de novo; só a camada muda)."""
+    toques e não é montado de novo; só a camada muda). Com `zonas`
+    (`zonas_mapa`, 7.9) um grupo de zonas é uma só mancha: contorno cheio à
+    volta e um tracejado fino entre as partes (1A, 1B…)."""
     import folium
     fmap = folium.Map(location=[39.6, -8.0], zoom_start=6, tiles="OpenStreetMap",
                       control_scale=True)
@@ -8370,26 +8550,39 @@ def mapa_zonas(regions, ordem, sel, aerodromo=None, mudam=None):
     fmap.get_root().header.add_child(folium.Element(
         "<style>.leaflet-interactive:focus{outline:none}</style>"))
     mudam = mudam or {}
+    partes = {i for g in zonas["grupos"] if len(g) > 1 for i in g} if zonas else set()
     for z, i in enumerate(ordem, 1):
         region = regions[i]
         color = _DEC_BARRA.get(region["decision"], "#888")
-        geoms = _geoms_zona(region)
-        dica = f"Zona {z}: {region['decision']}"
+        geoms = _geoms_zona(region, zonas["poligono"][i] if zonas else None)
+        rot = zonas["rotulos"][z - 1] if zonas else z
+        dica = f"Zona {rot}: {region['decision']}"
         if i in mudam:
             dica += f" · {mudam[i]}"
         for g in geoms:
             folium.Polygon(
                 locations=_aneis_folium(g),
-                color="#E6EDF3" if i in mudam else color,
-                weight=2.5 if i in mudam else 1.5,
-                dash_array="6 5" if i in mudam else None,
+                color="#0E151C" if i in partes else "#E6EDF3" if i in mudam else color,
+                weight=1 if i in partes else 2.5 if i in mudam else 1.5,
+                dash_array="3 4" if i in partes else "6 5" if i in mudam else None,
                 fill=True, fill_color=color, fill_opacity=0.35,
                 tooltip=dica,
             ).add_to(fmap)
         if geoms:
             p = max(geoms, key=lambda g: g.area).representative_point()
-            folium.Marker(location=[p.y, p.x], icon=_icone_zona(z, False, i in mudam),
+            folium.Marker(location=[p.y, p.x], icon=_icone_zona(rot, False, i in mudam),
                           tooltip=dica).add_to(fmap)
+    for g in (zonas["grupos"] if zonas else []):
+        if len(g) < 2:
+            continue
+        muda = g[0] in mudam                 # igual em todo o grupo
+        for forma in _geoms_zona(None, contorno_grupo(zonas, g)):
+            for anel in [forma.exterior, *forma.interiors]:
+                folium.PolyLine(
+                    locations=[[la, lo] for lo, la in anel.coords],
+                    color="#E6EDF3" if muda else _DEC_BARRA.get(regions[g[0]]["decision"], "#888"),
+                    weight=2.5, opacity=1, dash_array="6 5" if muda else None,
+                    interactive=False).add_to(fmap)
     for name, (lat, lon) in CITIES.items():
         folium.CircleMarker(location=[lat, lon], radius=3, color="#0E151C",
                             fill=True, fill_color="#0E151C", fill_opacity=0.9,
@@ -8401,11 +8594,11 @@ def mapa_zonas(regions, ordem, sel, aerodromo=None, mudam=None):
     x0, y0, x1, y1 = FIR_POLYGON.bounds
     fmap.fit_bounds([[y0, x0], [y1, x1]])
     if sel:
-        camada_zona(regions, ordem, sel, mudam).add_to(fmap)
+        camada_zona(regions, ordem, sel, mudam, zonas).add_to(fmap)
     return fmap
 
 
-def camada_zona(regions, ordem, sel, mudam=None):
+def camada_zona(regions, ordem, sel, mudam=None, zonas=None):
     """(5.1.4) Camada da zona escolhida: contorno branco (exterior e buracos;
     5.1.2) e o número com aro branco. Nada nela recebe toques (interactive=
     False): o toque passa para a zona por baixo. É desenhada depois de todas
@@ -8414,7 +8607,8 @@ def camada_zona(regions, ordem, sel, mudam=None):
     fg = folium.FeatureGroup(name="zona escolhida", control=False)
     if not sel or not 1 <= sel <= len(ordem):
         return fg
-    geoms = _geoms_zona(regions[ordem[sel - 1]])
+    i = ordem[sel - 1]
+    geoms = _geoms_zona(regions[i], zonas["poligono"][i] if zonas else None)
     for g in geoms:
         for anel in [g.exterior, *g.interiors]:
             folium.PolyLine(locations=[[la, lo] for lo, la in anel.coords],
@@ -8423,20 +8617,25 @@ def camada_zona(regions, ordem, sel, mudam=None):
     if geoms:
         p = max(geoms, key=lambda g: g.area).representative_point()
         folium.Marker(location=[p.y, p.x],
-                      icon=_icone_zona(sel, True, ordem[sel - 1] in (mudam or {})),
+                      icon=_icone_zona(zonas["rotulos"][sel - 1] if zonas else sel, True,
+                                       i in (mudam or {})),
                       interactive=False).add_to(fg)
     return fg
 
 
-def html_legenda_mapa(muda=False):
+def html_legenda_mapa(muda=False, partes=False):
     """(5.1.1, pedido do Duarte a 18-nov-2026) Legenda por baixo do mapa:
     só as três cores da decisão, numa caixa pequena (como na maqueta).
-    (7.4.1) Com `muda`, explica o tracejado e o ⏱ das zonas que mudam."""
+    (7.4.1) Com `muda`, explica o tracejado e o ⏱ das zonas que mudam.
+    (7.9) Com `partes`, explica o 1A, 1B…"""
     cor = "".join(f'<span><i style="background:{_DEC_BARRA[d]}"></i>{d}</span>'
                   for d in ("NO-GO", "MARGINAL", GO_COND, "GO"))
     if muda:
         cor += ('<span><i style="background:none;border:2px dashed #E6EDF3"></i>'
                 '⏱ muda durante o período: a cor é o pior; toca na zona</span>')
+    if partes:
+        cor += ('<span><i style="background:none;border:1px dashed #8FA3B5"></i>'
+                '1A, 1B…: a mesma decisão, com motivos diferentes</span>')
     return f'<div class="gv-legmapa" role="img" aria-label="Legenda: NO-GO, MARGINAL, GO COND., GO">{cor}</div>'
 
 
@@ -8562,7 +8761,9 @@ if st.session_state.get("_active_gamet_text"):
             st.caption(_txt)
 
     # Zonas numeradas de norte para sul (5.1): zona 1 = a mais a norte
-    _ordem = zonas_ordem(dynamic_regions)
+    # (7.9) As vizinhas com a mesma decisão são partes da mesma zona (1A, 1B…)
+    _zonas = zonas_mapa(_r)
+    _ordem, _rot = _zonas["ordem"], _zonas["rotulos"]
     _zona_de = {_i: _z for _z, _i in enumerate(_ordem, 1)}
 
     # ---- Veredicto global, com o porquê ----
@@ -8594,7 +8795,7 @@ if st.session_state.get("_active_gamet_text"):
         _meu_reg = find_region_for_point(dynamic_regions, *_meu_ponto)
     _meu_z = next((_zona_de[_i] for _i, _g in enumerate(dynamic_regions) if _g is _meu_reg), None)
     if _meu_ponto:
-        st.markdown(html_meu_aerodromo(selected_airport, _meu_z, _meu_reg,
+        st.markdown(html_meu_aerodromo(selected_airport, _rot[_meu_z - 1] if _meu_z else None, _meu_reg,
                                        resto_par(_r, ponto=_meu_ponto)),
                     unsafe_allow_html=True)
 
@@ -8624,44 +8825,45 @@ if st.session_state.get("_active_gamet_text"):
             _cnt = (_chave_mapa, _v.get("last_object_clicked_count") or 0)
             if _cnt[1] and st.session_state.get("_mapa_toque") != _cnt:
                 st.session_state["_mapa_toque"] = _cnt
-                _z = zona_do_clique(_v.get("last_object_clicked_tooltip"), len(_opcoes))
+                _z = zona_do_clique(_v.get("last_object_clicked_tooltip"), len(_opcoes), _rot)
                 if _z:
                     st.session_state["zona_sel"] = _z
         _sel = st.session_state.get("zona_sel") or _zona_ini
         _aer = selected_airport if _meu_ponto else None
         _mudam = zonas_que_mudam(_r)
         if _FOLIUM_OK and _ST_FOLIUM_OK:
-            st_folium(mapa_zonas(dynamic_regions, _ordem, None, _aer, _mudam), key=_chave_mapa,
-                      feature_group_to_add=camada_zona(dynamic_regions, _ordem, _sel, _mudam),
+            st_folium(mapa_zonas(dynamic_regions, _ordem, None, _aer, _mudam, _zonas), key=_chave_mapa,
+                      feature_group_to_add=camada_zona(dynamic_regions, _ordem, _sel, _mudam, _zonas),
                       height=460, use_container_width=True,
                       returned_objects=["last_object_clicked_tooltip",
                                         "last_object_clicked_count"])
-            st.markdown(html_legenda_mapa(bool(_mudam)), unsafe_allow_html=True)
+            st.markdown(html_legenda_mapa(bool(_mudam), len(_zonas["grupos"]) < len(_ordem)), unsafe_allow_html=True)
         elif _FOLIUM_OK:
-            _mapa_html = mapa_zonas_html(dynamic_regions, _ordem, _sel, _aer, _mudam)
+            _mapa_html = mapa_zonas_html(dynamic_regions, _ordem, _sel, _aer, _mudam, _zonas)
             # st.iframe substitui st.components.v1.html (descontinuado)
             if hasattr(st, "iframe"):
                 st.iframe(_mapa_html, height=460)
             else:
                 st.components.v1.html(_mapa_html, height=460)
-            st.markdown(html_legenda_mapa(bool(_mudam)), unsafe_allow_html=True)
+            st.markdown(html_legenda_mapa(bool(_mudam), len(_zonas["grupos"]) < len(_ordem)), unsafe_allow_html=True)
         else:
             st.warning("Folium não instalado — mapa estático disponível no PDF.")
 
         _sel = st.segmented_control(
-            "Zona", _opcoes, format_func=lambda n: f"ZONA {n}", key="zona_sel",
+            "Zona", _opcoes, format_func=lambda n: f"ZONA {_rot[n - 1]}", key="zona_sel",
             label_visibility="collapsed", width="stretch") or _zona_ini
         _i_sel = _ordem[_sel - 1]
         _reg_sel = dynamic_regions[_i_sel]
-        st.markdown(html_zona(_sel, _reg_sel, 100 * _reg_sel["polygon"].area / FIR_POLYGON.area,
+        st.markdown(html_zona(_rot[_sel - 1], _reg_sel,
+                              100 * _zonas["poligono"][_i_sel].area / FIR_POLYGON.area,
                               dynamic_regions, annotate_window_notes(_reg_sel.get("notas"), start_dt),
                               resto_par(_r, regiao=_i_sel), _r.get("blocos"),
                               {"tro": linha_da_regiao(_r, _i_sel), "agora": _agora,
                                "fim": _r.get("fim"), "activo": _r.get("activo")},
-                              _r.get("blocos_nao_lidos") or ()),
+                              _r.get("blocos_nao_lidos") or (), nota_faixa_mar(_r, _i_sel)),
                     unsafe_allow_html=True)
         st.subheader("Porquê · por fenómeno e zona")
-        st.markdown(html_quadro(dynamic_regions, _ordem, _sel, wind_data, _r.get("blocos")),
+        st.markdown(html_quadro(dynamic_regions, _ordem, _sel, wind_data, _r.get("blocos"), _rot),
                     unsafe_allow_html=True)
 
     _secao_zonas()
@@ -8826,7 +9028,7 @@ A decisão é o **pior caso de todo o período** do GAMET. As janelas horárias 
 - AIRMET – Desde a 4.0 entra na decisão com as mesmas regras do GAMET (VIS, base, TS/CB, MTW, MT OBSC, SFC WSPD; TURB/ICE MOD são informativos), só na área do AIRMET (sem margem). Os motivos dizem "AIRMET n — …". Um AIRMET que a app não consegue ler dá MARGINAL na sua área, com aviso.
 
 **Quadro e mapa:**
-- As zonas estão numeradas de norte para sul. Toca numa zona do mapa ou no botão ZONA para ver o porquê.
+- As zonas estão numeradas de norte para sul. Zonas vizinhas com a mesma decisão durante todo o período são uma só mancha no mapa, dividida a tracejado em partes (1A, 1B…): a decisão é a mesma, os motivos é que mudam. Uma faixa só de mar, sem aeródromos, pode ir junta com a parte ao lado; o painel diz o que lá não está previsto. Toca numa zona do mapa ou no botão ZONA para ver o porquê.
 - Quadro: vermelho dá NO-GO · amarelo dá MARGINAL · azul dá GO COND. · cinzento é só informativo · um asterisco a seguir ao valor = só em parte da zona.
 - "Parte da zona: …" = o motivo vale só numa parte da zona (zonas pequenas juntas à vizinha).
 
@@ -8856,7 +9058,8 @@ A decisão é o **pior caso de todo o período** do GAMET. As janelas horárias 
         pdf_bytes = generate_pdf(dynamic_regions, gamet_text, fzlvl_min, qnh_min, validity_label,
                                  wind_data, _r.get("blocos"),
                                  _r.get("blocos_nao_lidos") or (),
-                                 (_r.get("ini"), _r.get("fim"), _agora))
+                                 (_r.get("ini"), _r.get("fim"), _agora), _zonas,
+                                 {_i: nota_faixa_mar(_r, _i) for _i in _zonas["faixas"]})
     st.download_button(
         label="⬇️ Descarregar briefing (PDF)",
         data=pdf_bytes,
