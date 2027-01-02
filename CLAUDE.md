@@ -1242,6 +1242,20 @@ sinal nenhum → igual à 7.7.1. Um sinal que refira um boletim que não está n
 lido não dá "NIL". Decisões iguais. O programa de casa é `scripts/recolha_casa.sh`
 (instalação em `docs/recolha-em-casa.md`). Testes em `test_v78.py`.
 
+**Zonas por decisão no mapa (7.9, pedido do Duarte a 2-jan-2027: "para um país
+como Portugal, são muitas zonas"; só apresentação).** GAMET real 020900/021500 de
+2-jan-2027 com o SIGMET I01: 7 zonas, 6 delas NO-GO. `zonas_mapa(r)` junta numa só
+mancha as zonas que se tocam (≥ `_ZONA_TOQUE_GRAUS`) e têm a mesma decisão **em
+todos os troços do período** (`linha_da_regiao`), divididas a tracejado em partes
+1A, 1B… com painel, botão e coluna do quadro próprios; uma zona sozinha continua
+"2". Uma faixa **só de mar e sem aeródromos** perde o número e é repartida pelas
+partes ao lado, só se cada motivo e cada bloco que lá conta também contar na parte
+que a recebe (um CB só no mar fica com letra própria); o painel diz o que lá não
+está previsto (`nota_faixa_mar`). As regiões do motor, as decisões, os motivos,
+"O meu aeródromo" e `zonas_ordem` não mudam. `zona_sel` continua a ser a posição
+(1…n); o tooltip leva o rótulo ("Zona 1B: …"). Mapa, quadro e PDF do Streamlit;
+sem `zonas` (NiceGUI, testes) ficam como até à 7.8.2. Testes em `test_v79.py`.
+
 **TURB/ICE/MTW sem intensidade (7.8, decisão do Duarte a 1-jan-2027; g.3 do W52;
 mudança de regra).** GAMET real 211500/212100 de 21-dez-2026: `TURB:18/21 N OF N4000
 LAN AND COT LCA SFC/FL100`. Até à 7.7.1 não gerava fenómeno (GO, com "Campo não
